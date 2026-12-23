@@ -135,7 +135,7 @@ Python 3.10+, Node 22 and ffmpeg. LibreOffice is only needed to import PowerPoin
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.lock
 cd web && npm ci && npm run build && cd ..
 uvicorn backend.main:app --port 8000
 ```
