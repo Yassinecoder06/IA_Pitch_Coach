@@ -1,7 +1,4 @@
-"""
-Application configuration for AI Pitch Coach.
-Supports .env and .env.local with sensible local-first defaults.
-"""
+"""Configuration, read from the environment, .env.local and .env."""
 
 from __future__ import annotations
 
@@ -9,15 +6,14 @@ import os
 import secrets
 from functools import cached_property
 from pathlib import Path
-from types import SimpleNamespace
 from typing import List, Optional
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
-# Value shipped in older .env.example files. Treated as "unset" so it is never used to sign or encrypt.
+# Value shipped in older .env.example files. Treated as "unset" so it is never used to sign anything.
 LEGACY_DEFAULT_SECRET = "pitch-coach-local-session-secret-key-32chars"
 
 
@@ -25,54 +21,38 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(str(ROOT_DIR / ".env.local"), str(ROOT_DIR / ".env")),
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
     )
 
-    # Server configuration
+    # Server
     host: str = Field(default="0.0.0.0", alias="HOST")
     port: int = Field(default=8000, alias="PORT")
     debug: bool = Field(default=False, alias="DEBUG")
     secret_key_env: Optional[str] = Field(default=None, alias="SECRET_KEY")
     data_dir: str = Field(default=str(ROOT_DIR / "data"), alias="DATA_DIR")
-    cors_origins: List[str] = Field(
-        default=["http://localhost:5173", "http://127.0.0.1:5173"],
-        alias="CORS_ORIGINS"
-    )
-    secure_cookies: bool = Field(default=False, alias="SECURE_COOKIES")
+    cors_origins: List[str] = Field(default=["http://localhost:5173", "http://127.0.0.1:5173"], alias="CORS_ORIGINS")
+    # The address people and chat apps use. Chat apps only connect to https addresses.
+    public_url_env: str = Field(default="http://localhost:8000", alias="PUBLIC_URL")
 
-    # Database configuration (PostgreSQL in Docker, SQLite locally)
-    database_url: str = Field(
-        default="sqlite:///" + str(ROOT_DIR / "data" / "pitch_coach.db"),
-        alias="DATABASE_URL"
-    )
+    # PostgreSQL in Docker, SQLite otherwise
+    database_url: str = Field(default="sqlite:///" + str(ROOT_DIR / "data" / "pitch_coach.db"), alias="DATABASE_URL")
 
-    # Default LLM Provider & Model
-    default_llm: str = Field(default="ollama", alias="DEFAULT_LLM")
-    default_model: Optional[str] = Field(default=None, alias="DEFAULT_MODEL")
-    ollama_endpoint: str = Field(default="http://localhost:11434", alias="OLLAMA_ENDPOINT")
+    # Speech to text: Groq, or any service with OpenAI's /audio/transcriptions endpoint
+    stt_base_url: str = Field(default="https://api.groq.com/openai/v1", alias="STT_BASE_URL")
+    stt_api_key: Optional[str] = Field(default=None, validation_alias=AliasChoices("STT_API_KEY", "GROQ_API_KEY"))
+    stt_model: str = Field(default="whisper-large-v3-turbo", alias="STT_MODEL")
 
-    # Speech-to-Text (faster-whisper)
-    whisper_model_size: str = Field(default="tiny.en", alias="WHISPER_MODEL_SIZE")
-    whisper_device: str = Field(default="cpu", alias="WHISPER_DEVICE")
-    whisper_compute_type: str = Field(default="int8", alias="WHISPER_COMPUTE_TYPE")
-    whisper_language: str = Field(default="en", alias="WHISPER_LANGUAGE")
-    whisper_models_dir: str = Field(default=str(ROOT_DIR / "models" / "whisper"), alias="WHISPER_MODELS_DIR")
-    preload_stt_model: bool = Field(default=False, alias="PRELOAD_STT_MODEL")
+    # Longer recordings are cut here: transcription is billed by the minute. The longest target length on the site is 60 too
+    max_take_minutes: int = Field(default=60, alias="MAX_TAKE_MINUTES")
 
-    # Text-to-Speech (Piper)
-    piper_models_dir: str = Field(default=str(ROOT_DIR / "models" / "piper"), alias="PIPER_MODELS_DIR")
-    piper_voice: str = Field(default="en_US-lessac-medium", alias="PIPER_VOICE")
-    preload_tts_model: bool = Field(default=False, alias="PRELOAD_TTS_MODEL")
+    @property
+    def public_url(self) -> str:
+        return self.public_url_env.rstrip("/")
 
-    # MCP Web Search Tool
-    mcp_enabled: bool = Field(default=True, alias="MCP_ENABLED")
-    mcp_auto_search: bool = Field(default=True, alias="MCP_AUTO_SEARCH")
-    mcp_max_results: int = Field(default=5, alias="MCP_MAX_RESULTS")
-    mcp_server_cmd: str = Field(default="python", alias="MCP_SERVER_CMD")
-    mcp_server_args: str = Field(default="services/mcp_server/server.py", alias="MCP_SERVER_ARGS")
-
-    # Session window
-    session_context_window: int = Field(default=8, alias="SESSION_CONTEXT_WINDOW")
+    @property
+    def secure_cookies(self) -> bool:
+        return self.public_url.startswith("https://")
 
     @cached_property
     def secret_key(self) -> str:
@@ -90,23 +70,6 @@ class Settings(BaseSettings):
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(key)
         return key
-
-    @property
-    def stt(self) -> SimpleNamespace:
-        return SimpleNamespace(
-            model_size=self.whisper_model_size,
-            device=self.whisper_device,
-            compute_type=self.whisper_compute_type,
-            language=self.whisper_language,
-            models_dir=Path(self.whisper_models_dir),
-        )
-
-    @property
-    def tts(self) -> SimpleNamespace:
-        return SimpleNamespace(
-            voice=self.piper_voice,
-            models_dir=Path(self.piper_models_dir),
-        )
 
 
 settings = Settings()

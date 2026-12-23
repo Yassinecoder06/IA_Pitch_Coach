@@ -1,71 +1,69 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Camera, Flame, Mic, Trophy } from 'lucide-react';
+import { AudioLines, Flame, Pause, Play, Trophy } from 'lucide-react';
+import { PageHeader } from '@/components/PageHeader';
 import { arcadeApi } from '@/lib/arcade';
-import { GAMES } from './games';
+import { count, errorText } from '@/lib/format';
+import { GAMES, type GameId } from './games';
+
+const ICONS: Record<GameId, typeof Pause> = { pitch_surfer: AudioLines, pause_power: Pause };
 
 export function ArcadePage() {
-  const { data } = useQuery({ queryKey: ['arcade'], queryFn: arcadeApi.summary });
+  const { data, error } = useQuery({ queryKey: ['arcade'], queryFn: arcadeApi.summary });
+  const queue = data?.queue ?? [];
+  // Today's drills first, in the order they matter.
+  const order = [...queue.map(q => GAMES[q.game]), ...Object.values(GAMES).filter(g => !queue.some(q => q.game === g.id))];
 
   return (
-    <div className="h-full space-y-6 overflow-y-auto p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">Training arcade</h1>
-          <p className="text-sm text-neutral-400">One-minute drills that build the habits your rehearsals measure.</p>
-        </div>
+    <div className="page">
+      <PageHeader title="Training arcade" hint="One-minute games that build the habits your takes are scored on.">
         {data && (
-          <div className="flex items-center gap-2 rounded-2xl bg-neutral-900/70 px-4 py-2" data-testid="streak">
-            <Flame className={`h-5 w-5 ${data.streak_days ? 'text-orange-400' : 'text-neutral-600'}`} />
-            <span className="font-bold">{data.streak_days}</span>
-            <span className="text-sm text-neutral-400">day streak{data.played_today ? '' : ' · play today to keep it'}</span>
-          </div>
+          <p className="card flex items-center gap-2 !px-4 !py-2.5 text-sm" data-testid="streak">
+            <Flame className={`h-5 w-5 ${data.streak_days ? 'text-amber-400' : 'text-neutral-600'}`} aria-hidden />
+            {data.streak_days ? (
+              <span>
+                <strong>{count(data.streak_days, 'day')} in a row</strong>
+                {!data.played_today && <span className="text-neutral-400">, play today to keep it</span>}
+              </span>
+            ) : (
+              'Play today to start a streak'
+            )}
+          </p>
         )}
-      </header>
-
-      {data && (
-        <section className="rounded-2xl border border-purple-500/30 bg-purple-950/20 p-4" data-testid="daily-queue">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-purple-200">Today's drills</h2>
-          <ol className="mt-2 grid gap-2 md:grid-cols-3">
-            {data.queue.map((q, i) => (
-              <li key={q.game}>
-                <Link to={`/arcade/${q.game}`} className="block rounded-xl bg-neutral-950/60 p-3 hover:bg-neutral-900">
-                  <div className="font-semibold">
-                    {i + 1}. {GAMES[q.game].title}
-                  </div>
-                  <div className="text-xs text-neutral-400">Because {q.reason}.</div>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {Object.values(GAMES).map(g => {
-          const bests = data?.games.find(x => x.id === g.id)?.bests ?? {};
-          const best = Math.max(0, ...Object.values(bests).map(Number));
+      </PageHeader>
+      {error && <p role="alert" className="text-rose-300">{errorText(error)}</p>}
+      <ul className="grid gap-5 sm:grid-cols-2" data-testid="games">
+        {order.map(g => {
+          const Icon = ICONS[g.id];
+          const why = queue.find(q => q.game === g.id)?.reason;
+          const best = Math.max(0, ...Object.values(data?.games.find(x => x.id === g.id)?.bests ?? {}).map(Number));
           return (
-            <Link key={g.id} to={`/arcade/${g.id}`} className="rounded-2xl border border-white/10 bg-neutral-900/60 p-4 hover:border-purple-500/40">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">{g.title}</h2>
-                <span className="flex gap-1 text-neutral-500">
-                  {g.needs.mic && <Mic className="h-4 w-4" aria-label="Uses the microphone" />}
-                  {g.needs.camera && <Camera className="h-4 w-4" aria-label="Uses the camera" />}
+            <li key={g.id}>
+              <Link to={`/arcade/${g.id}`} className={`card lift flex h-full gap-4 hover:border-purple-500/60 ${why ? 'border-purple-500/40' : ''}`}>
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-purple-600/20 text-purple-300">
+                  <Icon className="h-7 w-7" aria-hidden />
                 </span>
-              </div>
-              <p className="text-xs uppercase tracking-wider text-purple-300">{g.skill}</p>
-              <p className="mt-1 text-sm text-neutral-400">{g.how}</p>
-              {best > 0 && (
-                <p className="mt-2 flex items-center gap-1 text-xs text-amber-200">
-                  <Trophy className="h-3.5 w-3.5" /> Best {Math.round(best)}
-                </p>
-              )}
-            </Link>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-lg font-bold leading-tight">{g.title}</span>
+                  <span className="text-sm font-medium text-purple-300">{g.skill}</span>
+                  <span className="text-sm leading-relaxed text-neutral-300">{g.how}</span>
+                  {why && <span className="text-sm text-amber-300">Pick this today: {why}.</span>}
+                  <span className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+                    <span className="chip bg-purple-600 text-[#fff]">
+                      <Play className="h-3 w-3" aria-hidden /> Play
+                    </span>
+                    {best > 0 && (
+                      <span className="chip bg-amber-500/15 text-amber-300">
+                        <Trophy className="h-3 w-3" aria-hidden /> Best {Math.round(best)}
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </Link>
+            </li>
           );
         })}
-      </section>
+      </ul>
     </div>
   );
 }

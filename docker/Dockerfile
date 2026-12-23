@@ -7,9 +7,7 @@ FROM node:22-alpine AS web-builder
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
-COPY shared /app/shared
 COPY web/ ./
-# prebuild downloads the MediaPipe WASM runtime and models into public/mediapipe
 RUN npm run build
 
 # --- Stage 2: Build Python Dependencies ---
@@ -27,7 +25,7 @@ RUN pip install --no-cache-dir --user -r requirements.txt
 FROM python:3.12-slim AS runtime
 WORKDIR /app
 
-# System audio dependencies
+# ffmpeg decodes the recordings
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     curl \
@@ -39,13 +37,11 @@ ENV PATH=/root/.local/bin:$PATH
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
 
-# Create persistent model directories
-RUN mkdir -p /app/models/whisper /app/models/piper /app/data
+RUN mkdir -p /app/data
 
 # Copy backend application and skills
 COPY backend /app/backend
 COPY shared /app/shared
-COPY services /app/services
 
 # Copy compiled frontend from web-builder
 COPY --from=web-builder /app/web/dist /app/web/dist
@@ -54,10 +50,6 @@ COPY --from=web-builder /app/web/dist /app/web/dist
 ENV HOST=0.0.0.0
 ENV PORT=8000
 ENV DATABASE_URL=sqlite:////app/data/pitch_coach.db
-ENV WHISPER_MODEL_SIZE=tiny.en
-ENV WHISPER_DEVICE=cpu
-ENV WHISPER_COMPUTE_TYPE=int8
-ENV OLLAMA_ENDPOINT=http://host.docker.internal:11434
 
 EXPOSE 8000
 

@@ -1,132 +1,78 @@
-import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import {
-  Activity,
-  Gamepad2,
-  History,
-  Layers,
-  Lock,
-  MessagesSquare,
-  Moon,
-  Presentation,
-  Settings,
-  Sparkles,
-  Sun,
-} from 'lucide-react';
-import { ProfileAvatar } from '@/features/profiles/ProfileGate';
-import { useAuth } from '@/stores/auth';
+import React, { Suspense, useEffect, useRef } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Activity, Flame, Gamepad2, History, Layers, MessagesSquare, Moon, Presentation, Settings, Sun } from 'lucide-react';
+import { Toast } from '@/components/Toast';
 import { useResolvedTheme, useTheme } from '@/stores/theme';
-import { useToast } from '@/stores/toast';
 
 const NAV = [
   { to: '/coach', label: 'Coach', icon: MessagesSquare },
   { to: '/practice', label: 'Practice', icon: Activity },
   { to: '/rehearse', label: 'Rehearse', icon: Presentation },
+  { to: '/hot-seat', label: 'Hot seat', icon: Flame, desktop: true }, // eight items do not fit along a phone; Coach links to it
   { to: '/decks', label: 'Decks', icon: Layers },
   { to: '/history', label: 'History', icon: History },
   { to: '/arcade', label: 'Arcade', icon: Gamepad2 },
-  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
+/** The icon rail on a computer; the same items along the bottom of a phone. */
 export function Shell() {
-  const { profile, lock, setProfile } = useAuth();
-  const toast = useToast();
-  const navigate = useNavigate();
-  const [menuOpen, setMenuOpen] = useState(false);
   const theme = useResolvedTheme();
-  const toggleTheme = useTheme(s => s.toggle);
+  const setTheme = useTheme(s => s.setChoice);
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    main.current?.scrollTo(0, 0); // braces matter: newer Chrome returns a promise here, which React would take for a cleanup
+  }, [pathname]);
+  const other = theme === 'dark' ? 'light' : 'dark';
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-app text-white">
-      <nav className="flex w-16 shrink-0 flex-col items-center gap-1 border-r border-white/5 bg-neutral-950/80 py-4" aria-label="Main">
-        <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-500">
-          <Sparkles className="h-4 w-4 text-white" />
-        </div>
-        {NAV.map(({ to, label, icon: Icon }) => (
+    <div className="flex h-dvh flex-col-reverse overflow-hidden md:flex-row">
+      <a href="#main" className="btn sr-only z-50 bg-panel focus:not-sr-only focus:absolute focus:left-4 focus:top-4">
+        Skip to content
+      </a>
+      <nav
+        className="no-print z-30 flex shrink-0 items-center border-t border-white/10 bg-neutral-950 px-1 pb-[env(safe-area-inset-bottom)] md:w-[84px] md:flex-col md:gap-1 md:border-r md:border-t-0 md:py-4"
+        aria-label="Main"
+      >
+        <Link to="/coach" aria-label="AI Pitch Coach, home" className="mb-4 hidden md:block">
+          <img src="/icon.svg" alt="" className="h-10 w-10" />
+        </Link>
+        {NAV.map(({ to, label, icon: Icon, desktop }) => (
           <NavLink
             key={to}
             to={to}
-            title={label}
             className={({ isActive }) =>
-              `flex w-14 flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] transition-colors ${
-                isActive ? 'bg-purple-600/20 text-purple-300' : 'text-neutral-500 hover:bg-white/5 hover:text-neutral-200'
+              `${desktop ? 'hidden md:flex' : 'flex'} min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium md:w-[68px] md:flex-none md:text-xs ${
+                isActive ? 'text-purple-300 md:bg-purple-600/20' : 'text-neutral-400 hover:text-white md:hover:bg-white/5'
               }`
             }
           >
-            <Icon className="h-5 w-5" />
+            <Icon className="h-5 w-5" aria-hidden />
             {label}
           </NavLink>
         ))}
-
-        <div className="relative mt-auto flex flex-col items-center gap-2">
-          {profile && (
-            <button
-              onClick={() => setMenuOpen(o => !o)}
-              title={`Profile: ${profile.name}`}
-              aria-label={`Profile ${profile.name}. Switch profile`}
-              className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
-            >
-              <ProfileAvatar profile={profile} size={34} />
-            </button>
-          )}
-          {menuOpen && profile && (
-            <div className="absolute bottom-0 left-14 z-50 w-48 rounded-xl border border-white/10 bg-neutral-900 p-1 text-sm shadow-2xl">
-              <div className="px-3 py-2 text-xs text-neutral-400">Signed in as {profile.name}</div>
-              <button
-                className="w-full rounded-lg px-3 py-2 text-left hover:bg-white/5"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setProfile(null); // ProfileGate shows the picker
-                }}
-              >
-                Switch profile
-              </button>
-              <button
-                className="w-full rounded-lg px-3 py-2 text-left hover:bg-white/5"
-                onClick={() => {
-                  setMenuOpen(false);
-                  navigate('/settings/profiles');
-                }}
-              >
-                Manage profiles
-              </button>
-            </div>
-          )}
-          <button
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="rounded-xl p-2 text-neutral-500 hover:bg-white/5 hover:text-neutral-200"
-            data-testid="theme-toggle"
-          >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        <div className="flex flex-1 flex-col items-center gap-2 md:mt-auto md:flex-none">
+          <button className="btn btn-quiet btn-icon hidden md:inline-flex" onClick={() => setTheme(other)} title={`Switch to ${other} theme`} aria-label={`Switch to ${other} theme`} data-testid="theme-toggle">
+            {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </button>
-          <button
-            onClick={() => void lock()}
-            title="Lock Pitch Coach"
-            aria-label="Lock Pitch Coach"
-            className="rounded-xl p-2 text-neutral-500 hover:bg-white/5 hover:text-rose-300"
+          <NavLink
+            to="/settings"
+            className={({ isActive }) =>
+              `flex min-h-[56px] w-full flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium md:w-[68px] md:text-xs ${isActive ? 'text-purple-300 md:bg-purple-600/20' : 'text-neutral-400 hover:text-white md:hover:bg-white/5'}`
+            }
           >
-            <Lock className="h-4 w-4" />
-          </button>
+            <Settings className="h-5 w-5" aria-hidden />
+            Settings
+          </NavLink>
         </div>
       </nav>
 
-      <main className="min-w-0 flex-1 overflow-hidden">
-        <Outlet />
+      <main id="main" ref={main} tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto outline-none">
+        <Suspense fallback={<p className="p-6 text-neutral-400" role="status">Loading…</p>}>
+          <Outlet />
+        </Suspense>
       </main>
-
-      {toast.message && (
-        <div
-          role="status"
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs shadow-2xl ${
-            toast.tone === 'error' ? 'border-rose-500/30 bg-rose-950 text-rose-200' : 'border-purple-500/30 bg-neutral-900 text-white'
-          }`}
-        >
-          <span className={`h-2 w-2 rounded-full ${toast.tone === 'error' ? 'bg-rose-400' : 'bg-purple-400'}`} />
-          {toast.message}
-        </div>
-      )}
+      <Toast />
     </div>
   );
 }

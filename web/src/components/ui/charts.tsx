@@ -1,13 +1,61 @@
-import React, { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-/* ---------- Radar (6-D scorecard) ---------- */
-
-export interface RadarDatum {
-  label: string;
-  value: number; // 0..max
+/** The chart is drawn at its real width, so its text stays readable on a phone. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(720);
+  useEffect(() => {
+    if (!ref.current) return;
+    const seen = new ResizeObserver(([entry]) => setWidth(Math.max(280, entry.contentRect.width)));
+    seen.observe(ref.current);
+    return () => seen.disconnect();
+  }, []);
+  return [ref, width] as const;
 }
 
-export function RadarChart({ data, max = 10, size = 260, title }: { data: RadarDatum[]; max?: number; size?: number; title: string }) {
+/* ---------- Horizontal score bars (0-100, higher is better) ---------- */
+
+const scoreTone = (v: number) => (v >= 75 ? 'bg-emerald-500' : v >= 55 ? 'bg-amber-500' : 'bg-rose-500');
+
+export function ScoreBars({ items }: { items: { key: string; label: string; value: number }[] }) {
+  return (
+    <ul className="space-y-2.5">
+      {items.map(it => (
+        <li key={it.key} className="grid grid-cols-[104px_minmax(0,1fr)_28px] items-center gap-3 text-sm">
+          <span className="text-neutral-300">{it.label}</span>
+          <span className="h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
+            <span data-viz className={`block h-full rounded-full ${scoreTone(it.value)}`} style={{ width: `${Math.max(2, it.value)}%` }} />
+          </span>
+          <span className="text-right font-semibold tabular-nums" data-testid={`score-${it.key}`}>
+            {Math.round(it.value)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One score out of 100 as a ring. */
+export function ScoreRing({ value, size = 88, testId }: { value: number | null | undefined; size?: number; testId?: string }) {
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  const color = value == null ? 'text-neutral-600' : value >= 75 ? 'text-emerald-400' : value >= 55 ? 'text-amber-400' : 'text-rose-400';
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx={50} cy={50} r={r} fill="none" stroke="var(--viz-grid)" strokeWidth={9} />
+        <circle data-viz cx={50} cy={50} r={r} fill="none" stroke="currentColor" strokeWidth={9} strokeLinecap="round" strokeDasharray={`${((value ?? 0) / 100) * c} ${c}`} className={color} />
+      </svg>
+      <span className="font-extrabold tabular-nums" style={{ fontSize: size * 0.3 }} data-testid={testId}>
+        {value == null ? '–' : Math.round(value)}
+      </span>
+    </span>
+  );
+}
+
+/* ---------- Rubric radar (0-10) ---------- */
+
+export function RadarChart({ data, max = 10, size = 260, title }: { data: { label: string; value: number }[]; max?: number; size?: number; title: string }) {
   const c = size / 2;
   const r = size / 2 - 44;
   const point = (i: number, v: number) => {
@@ -17,7 +65,7 @@ export function RadarChart({ data, max = 10, size = 260, title }: { data: RadarD
   const poly = data.map((d, i) => point(i, Math.max(0, Math.min(max, d.value))).join(',')).join(' ');
   return (
     <figure className="m-0">
-      <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[300px]" role="img" aria-label={title}>
+      <svg viewBox={`0 0 ${size} ${size}`} className="mx-auto w-full max-w-[320px]" role="img" aria-label={title}>
         {[0.25, 0.5, 0.75, 1].map(f => (
           <polygon key={f} points={data.map((_, i) => point(i, max * f).join(',')).join(' ')} fill="none" stroke="var(--viz-grid)" />
         ))}
@@ -34,10 +82,10 @@ export function RadarChart({ data, max = 10, size = 260, title }: { data: RadarD
               <circle cx={x} cy={y} r={4} fill="var(--viz-series-1)" stroke="var(--viz-surface)" strokeWidth={2}>
                 <title>{`${d.label}: ${d.value}/${max}`}</title>
               </circle>
-              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize={11} fill="var(--viz-text-2)">
+              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize={12} fill="var(--viz-text-2)">
                 {d.label}
               </text>
-              <text x={lx} y={ly + 13} textAnchor="middle" dominantBaseline="middle" fontSize={10} fill="var(--viz-muted)">
+              <text x={lx} y={ly + 14} textAnchor="middle" dominantBaseline="middle" fontSize={12} fontWeight={700} fill="var(--viz-text)">
                 {d.value}
               </text>
             </g>
@@ -45,28 +93,6 @@ export function RadarChart({ data, max = 10, size = 260, title }: { data: RadarD
         })}
       </svg>
     </figure>
-  );
-}
-
-/* ---------- Horizontal score bars (0-100, higher is better) ---------- */
-
-export function ScoreBars({ items }: { items: { key: string; label: string; value: number | null | undefined; note?: string }[] }) {
-  return (
-    <ul className="space-y-2" role="list">
-      {items.map(it => (
-        <li key={it.key} className="grid grid-cols-[110px_minmax(0,1fr)_44px] items-center gap-2 text-sm" title={it.note}>
-          <span className="truncate text-[color:var(--viz-text-2)]">{it.label}</span>
-          <span data-viz className="h-2.5 overflow-hidden rounded-full" style={{ background: 'var(--viz-grid)' }} aria-hidden>
-            {it.value != null && (
-              <span data-viz className="block h-full rounded-full" style={{ width: `${Math.max(2, it.value)}%`, background: 'var(--viz-series-1)' }} />
-            )}
-          </span>
-          <span className="text-right font-mono text-xs text-[color:var(--viz-text)]" data-testid={`score-${it.key}`}>
-            {it.value == null ? 'n/a' : Math.round(it.value)}
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -97,10 +123,10 @@ export function TimelineChart({
   cursor?: number | null; // audio playhead
   onSeek?: (t: number) => void;
 }) {
-  const W = 720;
+  const [box, W] = useWidth();
   const PH = 64; // panel height
   const GAP = 18;
-  const LEFT = 92;
+  const LEFT = W < 500 ? 96 : 128;
   const RIGHT = 12;
   const H = panels.length * (PH + GAP) + 24;
   const x = (t: number) => LEFT + (Math.max(0, Math.min(duration, t)) / Math.max(duration, 1)) * (W - LEFT - RIGHT);
@@ -122,16 +148,17 @@ export function TimelineChart({
     return Math.max(0, Math.min(duration, ((px - LEFT) / (W - LEFT - RIGHT)) * duration));
   };
 
-  const ticks = Array.from({ length: Math.min(8, Math.floor(duration / 15) + 1) }, (_, i) => (i * duration) / Math.max(1, Math.min(7, Math.floor(duration / 15))));
+  const most = Math.floor((W - LEFT) / 80);
+  const ticks = Array.from({ length: Math.min(most + 1, Math.floor(duration / 15) + 1) }, (_, i) => (i * duration) / Math.max(1, Math.min(most, Math.floor(duration / 15))));
 
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full cursor-crosshair select-none"
+        className={`block w-full select-none ${onSeek ? 'cursor-pointer' : ''}`}
         role="img"
-        aria-label="Pace, vocal variety and eye contact over the rehearsal"
+        aria-label="Pace and tone of voice over the take"
         onMouseMove={e => setHover(toTime(e.clientX))}
         onMouseLeave={() => setHover(null)}
         onClick={e => onSeek?.(toTime(e.clientX))}
@@ -139,7 +166,7 @@ export function TimelineChart({
         {boundaries.map((b, i) => (
           <g key={i}>
             <line x1={x(b.t)} x2={x(b.t)} y1={0} y2={H - 20} stroke="var(--viz-grid)" strokeDasharray="3 3" />
-            <text x={x(b.t) + 3} y={10} fontSize={9} fill="var(--viz-muted)">
+            <text x={x(b.t) + 3} y={10} fontSize={12} fill="var(--viz-text-2)">
               {b.label}
             </text>
           </g>
@@ -166,10 +193,10 @@ export function TimelineChart({
           flush();
           return (
             <g key={p.key}>
-              <text x={0} y={top + 12} fontSize={11} fill="var(--viz-text-2)">
+              <text x={0} y={top + 12} fontSize={14} fill="var(--viz-text-2)">
                 {p.label}
               </text>
-              <text x={0} y={top + 26} fontSize={9} fill="var(--viz-muted)">
+              <text x={0} y={top + 28} fontSize={12} fill="var(--viz-text-2)">
                 {p.unit}
               </text>
               {p.band && (
@@ -183,7 +210,7 @@ export function TimelineChart({
                 <circle key={k} cx={cx} cy={cy} r={4} fill={p.color} stroke="var(--viz-surface)" strokeWidth={2} />
               ))}
               {p.points.length === 0 && (
-                <text x={LEFT + 8} y={top + PH / 2} fontSize={10} fill="var(--viz-muted)">
+                <text x={LEFT + 8} y={top + PH / 2} fontSize={12} fill="var(--viz-text-2)">
                   not measured
                 </text>
               )}
@@ -191,12 +218,12 @@ export function TimelineChart({
           );
         })}
         {marks.map((m, i) => (
-          <line key={i} x1={x(m.t)} x2={x(m.t)} y1={H - 26} y2={H - 18} stroke="var(--viz-series-2)" strokeWidth={2}>
+          <line key={i} x1={x(m.t)} x2={x(m.t)} y1={H - 26} y2={H - 18} stroke="var(--viz-text)" strokeWidth={2}>
             <title>{`${m.label} at ${m.t.toFixed(1)}s`}</title>
           </line>
         ))}
         {ticks.map((t, i) => (
-          <text key={i} x={x(t)} y={H - 4} fontSize={9} fill="var(--viz-muted)" textAnchor="middle">
+          <text key={i} x={x(t)} y={H - 4} fontSize={12} fill="var(--viz-text-2)" textAnchor="middle">
             {`${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`}
           </text>
         ))}
@@ -205,20 +232,20 @@ export function TimelineChart({
       </svg>
       {hover != null && (
         <div
-          className="pointer-events-none absolute top-0 z-10 rounded-lg border border-white/10 bg-neutral-950/95 px-2 py-1.5 text-[11px] shadow-xl"
+          className="pointer-events-none absolute top-0 z-10 rounded-xl border border-white/10 bg-neutral-900 px-3 py-2 text-xs shadow-2xl"
           style={{ left: `${(x(hover) / W) * 100}%`, transform: `translateX(${x(hover) > W * 0.7 ? '-105%' : '8px'})` }}
         >
-          <div className="font-mono text-[color:var(--viz-muted)]">{`${Math.floor(hover / 60)}:${String(Math.round(hover % 60)).padStart(2, '0')}`}</div>
+          <div className="tabular-nums text-neutral-400">{`${Math.floor(hover / 60)}:${String(Math.round(hover % 60)).padStart(2, '0')}`}</div>
           {panels.map(p => {
             const v = valueAt(p, hover);
             return (
-              <div key={p.key} className="flex items-center gap-1.5 text-[color:var(--viz-text)]">
-                <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
-                {p.label}: {v == null ? 'n/a' : `${Math.round(v * 10) / 10} ${p.unit}`}
+              <div key={p.key} className="flex items-center gap-1.5 text-neutral-200">
+                <span className="h-2 w-2 rounded-full" style={{ background: p.color }} aria-hidden />
+                {p.label}: {v == null ? 'no reading' : `${Math.round(v * 10) / 10} ${p.unit}`}
               </div>
             );
           })}
-          <div className="text-[color:var(--viz-muted)]">Click to play from here</div>
+          {onSeek && <div className="text-neutral-400">Click to play from here</div>}
         </div>
       )}
     </div>
@@ -238,17 +265,15 @@ export function TrendChart({
   labels,
   series,
   onSelect,
-  highlight,
 }: {
   labels: string[]; // per attempt, e.g. dates
   series: TrendSeries[];
   onSelect?: (index: number) => void;
-  highlight?: number | null;
 }) {
-  const W = 720;
+  const [box, W] = useWidth();
   const H = 220;
   const L = 34;
-  const R = 92;
+  const R = 84;
   const T = 12;
   const B = 28;
   const n = labels.length;
@@ -265,76 +290,78 @@ export function TrendChart({
     return best;
   };
 
-  if (!n) return <p className="text-sm text-neutral-500">No finished rehearsals yet.</p>;
+  // Names at the end of the lines, pushed apart when the lines meet.
+  const ends = series.flatMap(s => (s.values[n - 1] == null ? [] : [{ s, y: y(s.values[n - 1]!) }])).sort((a, b) => a.y - b.y);
+  ends.forEach((e, i) => i && (e.y = Math.max(e.y, ends[i - 1].y + 15)));
+  const every = Math.ceil(n / Math.max(1, Math.floor((W - L - R) / 56)));
 
   return (
-    <div className="relative">
-      <div className="mb-1 flex flex-wrap gap-3 text-xs text-[color:var(--viz-text-2)]" aria-hidden>
+    <div ref={box} className="relative">
+      {!n && <p>Your scores will draw a line here after your first take.</p>}
+      <div className="mb-1 flex flex-wrap gap-4 text-sm text-neutral-400" aria-hidden>
         {series.map(s => (
           <span key={s.key} className="flex items-center gap-1">
-            <span data-viz className="h-0.5 w-4 rounded" style={{ background: s.color }} /> {s.label}
+            <span className="h-0.5 w-4 rounded" style={{ background: s.color }} /> {s.label}
           </span>
         ))}
       </div>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full cursor-pointer"
+        className="block w-full cursor-pointer"
         role="img"
-        aria-label={`Scores across ${n} attempts`}
-        onMouseMove={e => setHover(nearest(e.clientX))}
+        aria-label={`Scores across ${n} takes`}
+        onMouseMove={e => n && setHover(nearest(e.clientX))}
         onMouseLeave={() => setHover(null)}
-        onClick={e => onSelect?.(nearest(e.clientX))}
+        onClick={e => n && onSelect?.(nearest(e.clientX))}
       >
         {[0, 25, 50, 75, 100].map(v => (
           <g key={v}>
             <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--viz-grid)" />
-            <text x={L - 6} y={y(v)} fontSize={9} textAnchor="end" dominantBaseline="middle" fill="var(--viz-muted)">
+            <text x={L - 6} y={y(v)} fontSize={12} textAnchor="end" dominantBaseline="middle" fill="var(--viz-text-2)">
               {v}
             </text>
           </g>
         ))}
         {labels.map((l, i) =>
-          n <= 10 || i % Math.ceil(n / 10) === 0 ? (
-            <text key={i} x={x(i)} y={H - 8} fontSize={9} textAnchor="middle" fill="var(--viz-muted)">
+          i % every === 0 ? (
+            <text key={i} x={x(i)} y={H - 8} fontSize={12} textAnchor="middle" fill="var(--viz-text-2)">
               {l}
             </text>
           ) : null,
         )}
-        {highlight != null && <line x1={x(highlight)} x2={x(highlight)} y1={T} y2={H - B} stroke="var(--viz-text-2)" strokeDasharray="2 3" />}
         {series.map(s => {
           const pts = s.values.map((v, i) => (v == null ? null : ([x(i), y(v)] as const)));
           const d = pts.reduce((acc, p, i) => (p ? acc + `${acc && pts[i - 1] ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}` : acc), '');
-          const lastIdx = s.values.map((v, i) => (v == null ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
           return (
             <g key={s.key}>
               <path d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {pts.map((p, i) => p && <circle key={i} cx={p[0]} cy={p[1]} r={hover === i ? 5 : 3.5} fill={s.color} stroke="var(--viz-surface)" strokeWidth={2} />)}
-              {lastIdx >= 0 && (
-                <text x={x(lastIdx) + 8} y={y(s.values[lastIdx]!)} fontSize={10} dominantBaseline="middle" fill="var(--viz-text-2)">
-                  {s.label} {Math.round(s.values[lastIdx]!)}
-                </text>
-              )}
             </g>
           );
         })}
+        {ends.map(e => (
+          <text key={e.s.key} x={x(n - 1) + 9} y={e.y} fontSize={12} dominantBaseline="middle" fill="var(--viz-text)">
+            {e.s.label} {Math.round(e.s.values[n - 1]!)}
+          </text>
+        ))}
         {hover != null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--viz-text-2)" strokeWidth={1} />}
       </svg>
       {hover != null && (
         <div
-          className="pointer-events-none absolute top-6 z-10 rounded-lg border border-white/10 bg-neutral-950/95 px-2 py-1.5 text-[11px] shadow-xl"
+          className="pointer-events-none absolute top-6 z-10 rounded-xl border border-white/10 bg-neutral-900 px-3 py-2 text-xs shadow-2xl"
           style={{ left: `${(x(hover) / W) * 100}%`, transform: `translateX(${x(hover) > W * 0.6 ? '-105%' : '8px'})` }}
         >
-          <div className="text-[color:var(--viz-muted)]">
-            Attempt {hover + 1} · {labels[hover]}
+          <div className="text-neutral-400">
+            Take {hover + 1}, {labels[hover]}
           </div>
           {series.map(s => (
-            <div key={s.key} className="flex items-center gap-1.5 text-[color:var(--viz-text)]">
+            <div key={s.key} className="flex items-center gap-1.5 text-neutral-200">
               <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
-              {s.label}: {s.values[hover] == null ? 'n/a' : Math.round(s.values[hover]!)}
+              {s.label}: {s.values[hover] == null ? 'no reading' : Math.round(s.values[hover]!)}
             </div>
           ))}
-          <div className="text-[color:var(--viz-muted)]">Click to open the report</div>
+          <div className="text-neutral-400">Click to open the report</div>
         </div>
       )}
     </div>

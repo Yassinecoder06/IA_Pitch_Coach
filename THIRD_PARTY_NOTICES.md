@@ -30,11 +30,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## MediaPipe
+## Plus Jakarta Sans
 
-Face and pose tracking use [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe)
-(Apache License 2.0). Its WASM runtime and the face/pose landmarker models are downloaded by
-`web/scripts/fetch-mediapipe.mjs` and served locally.
+The interface is set in [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans), copyright 2020 The Plus Jakarta Sans
+Project Authors, under the [SIL Open Font License 1.1](https://openfontlicense.org). It is bundled through `@fontsource-variable/plus-jakarta-sans`.
 
 ## Other projects consulted
 

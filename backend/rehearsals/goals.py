@@ -12,7 +12,7 @@ from backend.db import database
 from backend.db.models import Goal, Rehearsal
 from backend.rehearsals.compare import flat_scores, raw_facts
 
-RAW = ("wpm", "fillers_per_min", "pitch_range_st", "eye_contact_pct", "posture_avg", "hedges_per_min", "duration_s")
+RAW = ("wpm", "fillers_per_min", "pitch_range_st", "hedges_per_min", "duration_s")
 GOAL_METRICS = ("overall", "delivery", "content", *METRICS, *RAW)
 OPS = ("gte", "lte", "between")
 RECENT = 3
@@ -35,12 +35,12 @@ class GoalService:
         async with database.session() as s:
             goals = (await s.execute(select(Goal).where(Goal.profile_id == profile_id).order_by(Goal.created_at))).scalars().all()
             rows = (await s.execute(
-                select(Rehearsal).where(Rehearsal.profile_id == profile_id, Rehearsal.status == "done")
+                select(Rehearsal).where(Rehearsal.profile_id == profile_id, Rehearsal.status == "done",
+                                        Rehearsal.hot_seat_id.is_(None))
                 .order_by(Rehearsal.created_at.desc()).limit(RECENT)
             )).scalars().all()
             recent = [
-                {"scores": r.scores_json, "overall_score": r.overall_score, "analysis": r.metrics_json,
-                 "sensors": r.sensors_json, "duration_sec": r.duration_sec}
+                {"scores": r.scores_json, "overall_score": r.overall_score, "analysis": r.metrics_json, "duration_sec": r.duration_sec}
                 for r in rows
             ]
         out = []

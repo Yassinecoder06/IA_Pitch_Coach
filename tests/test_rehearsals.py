@@ -1,152 +1,83 @@
-import numpy as np
 import pytest
 
 from backend.rehearsals import service as service_mod
-from backend.voice import streaming
-from backend.voice.stt import TranscriptionResult
-
-SR = 16000
-SENTENCES = [
-    "Retailers overpay for shipping by thirty percent.",
-    "We pool their volume and book carriers automatically.",
-    "We are raising one point five million dollars.",
-]
+from backend.voice.transcribe import TranscriptionError
+from tests.conftest import become_someone_else, run, silence, upload, voiced, wait_for_report, wav
 
 
-def voiced(seconds, hz=150.0):
-    t = np.arange(int(seconds * SR)) / SR
-    return (0.3 * np.sin(2 * np.pi * (hz + 20 * np.sin(2 * np.pi * 0.5 * t)) * t) * 32767).astype("<i2").tobytes()
+def _deck(c):
+    return c.post("/api/decks", json={"title": "Seed", "slides": [
+        {"title": "Problem", "time_budget_sec": 1}, {"title": "Solution", "time_budget_sec": 2}]}).json()
 
 
-def silence(seconds):
-    return np.zeros(int(seconds * SR), dtype="<i2").tobytes()
+def test_upload_analyse_report(signed_in, heard):
+    c = signed_in
+    deck = _deck(c)
+    res = upload(c, wav(voiced(3), silence(1)), title="Take 1", deck_id=deck["id"], target_seconds=15,
+                 slide_events=[{"index": 0, "t": 0}, {"index": 1, "t": 2.4}])
+    assert res.status_code == 202, res.text
+    assert res.json()["status"] == "processing"
+    report = wait_for_report(c, res.json()["id"])
+    assert report["status"] == "done", report["error"]
+    assert report["transcript"].startswith("Retailers overpay") and report["duration_sec"] == 4.0
+    assert [s["slide_idx"] for s in report["segments"]] == [0, 1]
+    assert report["scores"]["content"] is None and report["overall_score"] == report["scores"]["delivery"] > 0
+    assert report["analysis"]["prosody"]["range_st"] > 0
+
+    audio = c.get(f"/api/rehearsals/{report['id']}/audio")
+    assert audio.status_code == 200 and audio.headers["content-type"] == "audio/mp4" and len(audio.content) > 1000
+    assert [r["id"] for r in c.get(f"/api/rehearsals?deck_id={deck['id']}").json()["rehearsals"]] == [report["id"]]
+    assert c.delete(f"/api/rehearsals/{report['id']}").status_code == 200
+    assert c.get(f"/api/rehearsals/{report['id']}").status_code == 404
 
 
-@pytest.fixture
-def fake_ai(monkeypatch):
-    calls = {"n": 0}
+def test_a_failed_take_keeps_its_audio_and_can_be_retried(signed_in, heard, monkeypatch, profile_id):
+    c = signed_in
+    works = service_mod.transcribe
 
-    async def transcribe(wav, context):
-        text = SENTENCES[calls["n"] % len(SENTENCES)]
-        calls["n"] += 1
-        words = [{"w": w, "start": 0.1 + 0.3 * i, "end": 0.35 + 0.3 * i, "prob": 0.9} for i, w in enumerate(text.split())]
-        return TranscriptionResult(text=text, confidence=0.9, language="en", segments=[], words=words)
+    async def down(pcm, language):
+        raise TranscriptionError("The transcription service could not be reached.")
+    monkeypatch.setattr(service_mod, "transcribe", down)
+    take = upload(c, wav(voiced(3))).json()
+    failed = wait_for_report(c, take["id"])
+    assert failed["status"] == "failed" and "could not be reached" in failed["error"] and failed["has_audio"]
 
-    async def judge(analysis, slides, sensors):
-        return {
-            "scorecard": {"overall": 72, **{k: {"score": 7, "feedback": "ok"} for k in
-                          ("clarity", "structure", "persuasion", "delivery", "confidence", "relevance")},
-                          "checklist": {}, "strengths": [], "top_fixes": [], "rewrite": None},
-            "summary": "Solid.", "strengths": ["Clear ask"], "priorities": [], "slide_feedback": [], "rewrite": None,
-            "model": "fake:judge",
-        }
-
-    monkeypatch.setattr(streaming, "default_transcriber", transcribe)
-    monkeypatch.setattr(service_mod, "judge_rehearsal", judge)
-    return calls
+    monkeypatch.setattr(service_mod, "transcribe", works)
+    assert c.post(f"/api/rehearsals/{take['id']}/retry").status_code == 202
+    assert wait_for_report(c, take["id"])["status"] == "done"
+    assert c.post(f"/api/rehearsals/{take['id']}/retry").status_code == 409
 
 
-def test_record_analyse_report_and_qa(owner_client, fake_ai):
-    c = owner_client
-    deck = c.post("/api/decks", json={"title": "Seed", "slides": [
-        {"title": "Problem", "time_budget_sec": 5}, {"title": "Solution", "time_budget_sec": 5}, {"title": "Ask", "time_budget_sec": 5},
-    ]}).json()
-    reh = c.post("/api/rehearsals", json={"title": "Take 1", "deck_id": deck["id"], "target_seconds": 15}).json()
-    assert reh["status"] == "ready"
-
-    pcm = voiced(3) + silence(0.8) + voiced(3) + silence(0.8) + voiced(3) + silence(0.5)
-    with c.websocket_connect("/ws/rehearsal") as ws:
-        ws.send_json({"type": "start", "sample_rate": SR, "rehearsal_id": reh["id"]})
-        assert ws.receive_json() == {"type": "started", "rehearsal_id": reh["id"]}
-        for i in range(0, len(pcm), 3200):
-            ws.send_bytes(pcm[i:i + 3200])
-            if i == 3200 * 19:
-                ws.send_json({"type": "slide", "index": 1, "t": 3.8})
-            if i == 3200 * 38:
-                ws.send_json({"type": "slide", "index": 2, "t": 7.6})
-        ws.send_json({"type": "stop", "sensors": {"camera": False, "timeline": []}})
-        events = []
-        while True:
-            m = ws.receive_json()
-            events.append(m)
-            if m["type"] in ("analysis_done", "error"):
-                break
-
-    kinds = [e["type"] for e in events]
-    assert "words" in kinds and "transcript_final" in kinds and kinds[-1] == "analysis_done"
-    assert "measuring delivery" in [e.get("step") for e in events]
-
-    report = c.get(f"/api/rehearsals/{reh['id']}").json()
-    assert report["status"] == "done", report.get("error")
-    assert report["transcript"].startswith("Retailers overpay")
-    assert [s["slide_idx"] for s in report["segments"]] == [0, 1, 2]
-    assert report["judge"]["summary"] == "Solid."
-    assert report["scores"]["content"] == 72 and report["scores"]["delivery"] is not None
-    assert report["overall_score"] == pytest.approx((72 + report["scores"]["delivery"]) / 2, abs=0.1)
-    assert report["analysis"]["pace"]["wpm"] > 0
-    assert report["has_audio"]
-    audio = c.get(f"/api/rehearsals/{reh['id']}/audio")
-    assert audio.status_code == 200 and len(audio.content) > 1000
-
-    listed = c.get(f"/api/rehearsals?deck_id={deck['id']}").json()["rehearsals"]
-    assert [r["id"] for r in listed] == [reh["id"]]
-
-    qa = c.post(f"/api/rehearsals/{reh['id']}/qa").json()
-    session = c.get(f"/api/sessions/{qa['session_id']}").json()["session"]
-    assert session["current_mode"] == "investor_qa"
-    assert "Retailers overpay" in session["context_md"] and "Slide 1: Problem" in session["context_md"]
-
-    assert c.delete(f"/api/rehearsals/{reh['id']}").status_code == 200
-    assert c.get(f"/api/rehearsals/{reh['id']}").status_code == 404
+def test_bad_uploads(signed_in, heard):
+    c = signed_in
+    assert upload(c, b"not audio").status_code == 415
+    assert upload(c, wav(voiced(1)), deck_id="nope").status_code == 404
+    assert upload(c, wav(voiced(1)), slide_events=[{"index": -1, "t": 0}]).status_code == 422
 
 
-def test_reanalyse_uses_stored_audio(owner_client, fake_ai, monkeypatch):
-    c = owner_client
-    reh = c.post("/api/rehearsals", json={"title": "Take"}).json()
-    with c.websocket_connect("/ws/rehearsal") as ws:
-        ws.send_json({"type": "start", "sample_rate": SR, "rehearsal_id": reh["id"]})
-        ws.receive_json()
-        ws.send_bytes(voiced(3) + silence(0.6))
-        ws.send_json({"type": "stop", "sensors": {}})
-        while ws.receive_json()["type"] != "analysis_done":
-            pass
-
-    async def better_judge(analysis, slides, sensors):
-        return {"scorecard": {"overall": 90, **{k: {"score": 9, "feedback": ""} for k in
-                ("clarity", "structure", "persuasion", "delivery", "confidence", "relevance")}},
-                "summary": "Better model.", "strengths": [], "priorities": [], "slide_feedback": [], "rewrite": None}
-    monkeypatch.setattr(service_mod, "judge_rehearsal", better_judge)
-    again = c.post(f"/api/rehearsals/{reh['id']}/reanalyse").json()
-    assert again["judge"]["summary"] == "Better model." and again["scores"]["content"] == 90
-    assert again["analysis"]["prosody"]["range_st"] > 0  # audio was decoded back from Opus
+def test_takes_are_private(signed_in, heard):
+    c = signed_in
+    take = upload(c, wav(voiced(1))).json()
+    wait_for_report(c, take["id"])
+    become_someone_else(c)
+    for path in ("", "/audio"):
+        assert c.get(f"/api/rehearsals/{take['id']}{path}").status_code == 404
+    assert c.delete(f"/api/rehearsals/{take['id']}").status_code == 404
+    assert c.post(f"/api/rehearsals/{take['id']}/retry").status_code == 409
 
 
-def test_report_survives_missing_ai(owner_client, fake_ai, monkeypatch):
-    async def no_ai(*a, **k):
-        raise RuntimeError("no model configured")
-    monkeypatch.setattr(service_mod, "judge_rehearsal", no_ai)
-    c = owner_client
-    reh = c.post("/api/rehearsals", json={"title": "Offline"}).json()
-    with c.websocket_connect("/ws/rehearsal") as ws:
-        ws.send_json({"type": "start", "sample_rate": SR, "rehearsal_id": reh["id"]})
-        ws.receive_json()
-        ws.send_bytes(voiced(3) + silence(0.6))
-        ws.send_json({"type": "stop", "sensors": {}})
-        while ws.receive_json()["type"] != "analysis_done":
-            pass
-    report = c.get(f"/api/rehearsals/{reh['id']}").json()
-    assert report["status"] == "done" and report["judge"] is None
-    assert "AI feedback unavailable" in report["error"]
-    assert report["overall_score"] == report["scores"]["delivery"]
+def test_interrupted_takes_are_marked_failed(signed_in, profile_id):
+    from backend.db import database
+    from backend.db.models import Rehearsal
+
+    async def seed():
+        async with database.session() as s:
+            s.add(Rehearsal(id="stuck", profile_id=profile_id, title="t", status="processing"))
+        await service_mod.rehearsal_service.fail_interrupted()
+    run(seed())
+    assert signed_in.get("/api/rehearsals/stuck").json()["status"] == "failed"
 
 
-def test_rehearsals_are_profile_scoped(owner_client):
-    c = owner_client
-    reh = c.post("/api/rehearsals", json={"title": "Mine"}).json()
-    other = c.post("/api/profiles", json={"name": "Other"}).json()
-    c.post(f"/api/profiles/{other['id']}/select", json={})
-    assert c.get(f"/api/rehearsals/{reh['id']}").status_code == 404
-    with c.websocket_connect("/ws/rehearsal") as ws:
-        ws.send_json({"type": "start", "sample_rate": SR, "rehearsal_id": reh["id"]})
-        assert ws.receive_json() == {"type": "error", "message": "Rehearsal not found."}
-    assert c.post("/api/rehearsals", json={"title": "x", "deck_id": "nope"}).status_code == 404
+@pytest.mark.parametrize("path", ["/api/rehearsals", "/api/decks", "/api/arcade", "/api/connect"])
+def test_everything_needs_an_account(client, path):
+    assert client.get(path).status_code == 401

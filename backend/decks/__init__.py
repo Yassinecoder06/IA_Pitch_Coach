@@ -1,1 +1,1 @@
-"""Presentation decks: upload, outline editing, AI generation, critique and export."""
+"""Presentation decks: upload, outline editing, reviews and export."""

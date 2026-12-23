@@ -1,10 +1,56 @@
 {
-  "_comment": "Single source of filler-word rules, read by backend/analysis/fillers.py and web/src/lib/fillers.ts. Both are tested against filler_cases.json.",
-  "always": ["um", "umm", "uh", "uhh", "uhm", "er", "erm", "ah", "hmm", "mm", "mhm"],
-  "discourse": ["basically", "literally", "actually", "honestly"],
-  "phrases": [["you", "know"], ["i", "mean"], ["you", "see"], ["okay", "so"]],
-  "you_know_not_before": ["what", "how", "why", "where", "when", "who", "that", "it", "this", "the", "about", "if"],
-  "like_filler_after": ["was", "is", "are", "were", "it's", "i'm", "he's", "she's", "we're", "they're", "and", "but", "so", "just", "um", "uh", "basically", "literally", "actually"],
-  "like_not_after": ["i", "you", "we", "they", "would", "i'd", "we'd", "you'd", "they'd", "to", "look", "looks", "looked", "feel", "feels", "felt", "seem", "seems", "sound", "sounds", "something", "anything", "nothing", "things", "more", "much", "exactly", "not", "don't", "didn't", "do", "does"],
-  "sentence_markers": ["so", "well", "okay", "right"]
+  "_comment": "Single source of filler-word rules per language, read by backend/analysis/fillers.py and web/src/lib/fillers.ts. Both are tested against filler_cases.json. always/discourse: always fillers. phrases: multi-word fillers; phrase_rules.not_before skips a phrase followed by one of these words (a real question such as 'you know what users want'), needs_punct only counts it when set off by commas or punctuation. contextual: ambiguous words that are fillers next to a comma or after filler_after, never after not_after. tags: fillers that close a sentence (followed by punct and a new sentence) or sit between commas. sentence_markers: fillers at a clause start when followed by a comma or another filler.",
+  "en": {
+    "always": ["um", "umm", "uh", "uhh", "uhm", "er", "erm", "ah", "hmm", "mm", "mhm"],
+    "discourse": ["basically", "literally", "actually", "honestly"],
+    "phrases": [["you", "know"], ["i", "mean"], ["you", "see"], ["okay", "so"]],
+    "phrase_rules": {
+      "you know": {"not_before": ["what", "how", "why", "where", "when", "who", "that", "it", "this", "the", "about", "if"]}
+    },
+    "contextual": {
+      "like": {
+        "filler_after": ["was", "is", "are", "were", "it's", "i'm", "he's", "she's", "we're", "they're", "and", "but", "so", "just", "um", "uh", "basically", "literally", "actually"],
+        "not_after": ["i", "you", "we", "they", "would", "i'd", "we'd", "you'd", "they'd", "to", "look", "looks", "looked", "feel", "feels", "felt", "seem", "seems", "sound", "sounds", "something", "anything", "nothing", "things", "more", "much", "exactly", "not", "don't", "didn't", "do", "does"]
+      }
+    },
+    "tags": {
+      "right": {"punct": ["?"], "not_after": []}
+    },
+    "sentence_markers": ["so", "well", "okay"]
+  },
+  "fr": {
+    "always": ["euh", "euuh", "euhh", "heu", "hum", "hmm", "mmh", "mh", "bah", "ben", "hein"],
+    "discourse": ["franchement", "littéralement", "basiquement"],
+    "phrases": [
+      ["en", "fait"], ["du", "coup"], ["tu", "vois"], ["vous", "voyez"], ["tu", "sais"], ["vous", "savez"],
+      ["je", "veux", "dire"], ["j'veux", "dire"], ["en", "gros"], ["on", "va", "dire"], ["si", "vous", "voulez"],
+      ["si", "tu", "veux"], ["comment", "dire"]
+    ],
+    "phrase_rules": {
+      "tu vois": {"not_before": ["le", "la", "les", "l'", "ce", "cette", "ces", "un", "une", "des", "que", "qu'on", "comment", "pourquoi", "où", "quand", "qui", "ça", "bien", "mon", "notre"]},
+      "vous voyez": {"not_before": ["le", "la", "les", "ce", "cette", "ces", "un", "une", "des", "que", "qu'on", "comment", "pourquoi", "où", "quand", "qui", "ça", "bien", "notre", "sur", "ici"]},
+      "tu sais": {"not_before": ["que", "qu'on", "comment", "pourquoi", "où", "quand", "qui", "ce", "faire", "si"]},
+      "vous savez": {"not_before": ["que", "qu'on", "comment", "pourquoi", "où", "quand", "qui", "ce", "faire", "si", "tous"]},
+      "en gros": {"needs_punct": true},
+      "on va dire": {"needs_punct": true},
+      "si vous voulez": {"needs_punct": true},
+      "si tu veux": {"needs_punct": true},
+      "comment dire": {"needs_punct": true}
+    },
+    "contextual": {
+      "genre": {
+        "filler_after": ["c'est", "c'était", "est", "était", "et", "mais", "alors", "euh", "trop", "vraiment", "fait"],
+        "not_after": ["ce", "un", "le", "de", "du", "mon", "ton", "son", "notre", "votre", "leur", "quel", "quelle", "même", "nouveau", "autre", "bon", "tout", "en", "au"]
+      },
+      "style": {
+        "filler_after": ["c'est", "c'était", "est", "était", "et", "mais", "euh", "trop", "vraiment"],
+        "not_after": ["ce", "un", "le", "de", "du", "mon", "ton", "son", "notre", "votre", "leur", "quel", "même", "nouveau", "autre", "bon", "en", "au", "le"]
+      }
+    },
+    "tags": {
+      "quoi": {"punct": [".", "!"], "not_after": ["c'est", "de", "à", "pour", "sur", "en", "par", "avec", "sans", "est", "fait", "fais", "faire", "dire", "sais", "savoir", "quoi", "rien"]},
+      "voilà": {"punct": [".", "!"], "not_after": []}
+    },
+    "sentence_markers": ["bon", "alors", "donc", "enfin", "voilà", "disons", "bref"]
+  }
 }

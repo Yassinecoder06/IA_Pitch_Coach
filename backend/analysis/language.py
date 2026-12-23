@@ -1,6 +1,6 @@
 """
 Word-choice coaching: hedging, vague words, apologies, jargon, passive voice,
-weak verbs and repeated words. Lexicon in shared/language.json.
+weak verbs and repeated words, in English or French. Lexicon in shared/language.json.
 """
 
 from __future__ import annotations
@@ -11,25 +11,44 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
-LEXICON = json.loads((Path(__file__).resolve().parents[2] / "shared" / "language.json").read_text(encoding="utf-8"))
-RISK = sorted(LEXICON["risk"], key=lambda e: -len(e["tokens"]))  # longest patterns first
-PLAIN = LEXICON["plain_english"]
-WEAK = LEXICON["weak_verbs"]
-BE = set(LEXICON["be_verbs"])
-STOP = set(LEXICON["stopwords"])
-PARTICIPLE_EXCEPTIONS = {"need", "speed", "seed", "feed", "red", "bed", "shed", "hundred", "based", "used", "excited", "interested"}
+_ALL = json.loads((Path(__file__).resolve().parents[2] / "shared" / "language.json").read_text(encoding="utf-8"))
+
+
+def _prepare(raw: Dict[str, Any]) -> Dict[str, Any]:
+    passive = raw["passive"]
+    return {
+        **raw,
+        "risk": sorted(raw["risk"], key=lambda e: -len(e["tokens"])),  # longest patterns first
+        "weak_not_after": set(raw.get("weak_verb_not_after", [])),
+        "stop": set(raw["stopwords"]),
+        "be": set(passive["be"]),
+        "be_with_aux": set(passive.get("be_with_aux", [])),  # only passive before the auxiliary: "a été conçu"
+        "aux_skip": set(passive["aux_skip"]),
+        "participles": set(passive["participles"]),
+        "exceptions": set(passive["exceptions"]),
+        "suffixes": tuple(passive["participle_suffixes"]),
+    }
+
+
+LEXICONS = {lang: _prepare(raw) for lang, raw in _ALL.items() if not lang.startswith("_")}
+
+
+def lexicon(lang: str | None) -> Dict[str, Any]:
+    return LEXICONS.get((lang or "en")[:2].lower(), LEXICONS["en"])
 
 
 def _norm(word: str) -> str:
     return re.sub(r"^[^\w']+|[^\w']+$", "", word.lower().replace("’", "'"))
 
 
-def analyse_language(words: Sequence[dict]) -> Dict[str, Any]:
+def analyse_language(words: Sequence[dict], lang: str | None = "en") -> Dict[str, Any]:
+    lex = lexicon(lang)
+    tpl = lex["templates"]
     tokens = [_norm(w["w"]) for w in words]
     items: List[Dict[str, Any]] = []
     taken = set()
 
-    for entry in RISK:
+    for entry in lex["risk"]:
         pat = entry["tokens"]
         n = len(pat)
         for i in range(len(tokens) - n + 1):
@@ -40,36 +59,41 @@ def analyse_language(words: Sequence[dict]) -> Dict[str, Any]:
                     "t": words[i]["start"], "tip": entry["tip"],
                 })
 
+    passive = lex["passive"]
+    passive_end = -1  # "has been built" is one passive, not two
     for i, tok in enumerate(tokens):
-        if tok in PLAIN:
+        if tok in lex["plain"]:
             items.append({"kind": "jargon", "text": tok, "word_index": i, "t": words[i]["start"],
-                          "tip": f'Say "{PLAIN[tok]}" instead.'})
-        if tok in WEAK and i + 1 < len(tokens):
+                          "tip": tpl["jargon"].format(plain=lex["plain"][tok])})
+        if tok in lex["weak_verbs"] and i + 1 < len(tokens) and i not in taken and (i == 0 or tokens[i - 1] not in lex["weak_not_after"]):
             items.append({"kind": "weak_verb", "text": tok, "word_index": i, "t": words[i]["start"],
-                          "tip": f"Use a stronger verb: {WEAK[tok]}."})
-        # Passive voice: be-verb (+ optional adverb) + past participle, e.g. "was created", "are being used".
-        if tok in BE:
+                          "tip": tpl["weak_verb"].format(alt=lex["weak_verbs"][tok])})
+        # Passive voice: be-verb (+ optional auxiliary/adverb) + past participle,
+        # e.g. "was created", "are being used", "a été conçu", "est utilisée".
+        with_aux = tok in lex["be_with_aux"] and i + 1 < len(tokens) and tokens[i + 1] in lex["aux_skip"]
+        if (tok in lex["be"] or with_aux) and i > passive_end:
             j = i + 1
-            if j < len(tokens) and tokens[j] in ("being", "been"):
+            if j < len(tokens) and tokens[j] in lex["aux_skip"]:
                 j += 1
-            if j < len(tokens) and tokens[j].endswith("ly"):
+            if j < len(tokens) and tokens[j].endswith(passive["adverb_suffix"]):
                 j += 1
-            if j < len(tokens) and len(tokens[j]) > 3 and tokens[j] not in PARTICIPLE_EXCEPTIONS \
-                    and (tokens[j].endswith("ed") or tokens[j] in ("built", "made", "done", "given", "taken", "shown", "seen")):
+            if j < len(tokens) and len(tokens[j]) >= passive["min_len"] and tokens[j] not in lex["exceptions"] \
+                    and (tokens[j].endswith(lex["suffixes"]) or tokens[j] in lex["participles"]):
                 items.append({"kind": "passive", "text": " ".join(tokens[i:j + 1]), "word_index": i,
-                              "t": words[i]["start"], "tip": "Say who did it: active voice is clearer and stronger."})
+                              "t": words[i]["start"], "tip": tpl["passive"]})
+                passive_end = j
 
     # Repetition: a content word used 4+ times within any 60-word stretch.
     repeated: Dict[str, int] = {}
     for start in range(0, max(1, len(tokens) - 59), 20):
-        window = Counter(t for t in tokens[start:start + 60] if t and t not in STOP and len(t) > 3)
+        window = Counter(t for t in tokens[start:start + 60] if t and t not in lex["stop"] and len(t) > 3)
         for word, c in window.items():
             if c >= 4:
                 repeated[word] = max(repeated.get(word, 0), c)
     for word, c in repeated.items():
         first = tokens.index(word)
         items.append({"kind": "repetition", "text": word, "word_index": first, "t": words[first]["start"],
-                      "tip": f'"{word}" comes up {c} times in a short stretch: vary it or cut repeats.'})
+                      "tip": tpl["repetition"].format(word=word, count=c)})
 
     items.sort(key=lambda x: x["t"])
     counts = Counter(i["kind"] for i in items)

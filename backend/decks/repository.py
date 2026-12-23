@@ -42,7 +42,6 @@ def deck_dict(d: Deck, with_slides: bool = True) -> Dict[str, Any]:
         "id": d.id,
         "title": d.title,
         "source": d.source,
-        "brief": d.brief_json,
         "critique": d.critique_json,
         "created_at": iso(d.created_at),
         "updated_at": iso(d.updated_at),
@@ -79,10 +78,10 @@ class DeckRepository:
             return deck_dict(d) if d else None
 
     async def create(
-        self, profile_id: str, title: str, source: str, slides: Sequence[SlideIn], brief: Optional[dict] = None
+        self, profile_id: str, title: str, source: str, slides: Sequence[SlideIn]
     ) -> Dict[str, Any]:
         async with database.session() as s:
-            d = Deck(profile_id=profile_id, title=title, source=source, brief_json=brief)
+            d = Deck(profile_id=profile_id, title=title, source=source)
             s.add(d)
             await s.flush()
             for i, sl in enumerate(slides):
@@ -158,11 +157,12 @@ class DeckRepository:
                 return None
             return deck_dir(deck_id) / slide.image_path
 
-    async def set_critique(self, deck_id: str, profile_id: str, critique: dict) -> None:
+    async def set_critique(self, deck_id: str, profile_id: str, critique: dict) -> bool:
         async with database.session() as s:
             d = await self._owned(s, deck_id, profile_id)
             if d:
                 d.critique_json = critique
+            return d is not None
 
 
 deck_repository = DeckRepository()

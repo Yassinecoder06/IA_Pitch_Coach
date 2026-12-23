@@ -9,25 +9,22 @@ services:
       target: ${APP_TARGET:-slides}
     container_name: pitch-coach-app
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"  # this computer only; everything else comes through the tunnel
     environment:
       - DATABASE_URL=postgresql://pitchcoach:pitchcoach_secret@db:5432/pitchcoach
-      - OLLAMA_ENDPOINT=${OLLAMA_ENDPOINT:-http://host.docker.internal:11434}
-      - DEFAULT_LLM=ollama
-      - WHISPER_MODEL_SIZE=tiny.en
-      - WHISPER_DEVICE=cpu
-      - WHISPER_COMPUTE_TYPE=int8
-      - PIPER_VOICE=en_US-lessac-medium
-      - MCP_ENABLED=true
+      - PUBLIC_URL=${PUBLIC_URL:-http://localhost:8000}
+      - STT_API_KEY=${STT_API_KEY:-${GROQ_API_KEY:-}}
+      - STT_BASE_URL=${STT_BASE_URL:-}
+      - STT_MODEL=${STT_MODEL:-}
+      - MAX_TAKE_MINUTES=${MAX_TAKE_MINUTES:-}
+      - TZ=${TZ:-UTC}  # practice streaks count your days, not the server's
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
-      - whisper-models:/app/models/whisper
-      - piper-models:/app/models/piper
       - app-data:/app/data
     depends_on:
       db:
         condition: service_healthy
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     networks:
       - coach-net
@@ -50,10 +47,34 @@ services:
     networks:
       - coach-net
 
+  # Puts the site online at a fixed https address, so phones and chat apps can reach it: docker compose --profile tunnel up -d
+  tunnel:
+    image: cloudflare/cloudflared:2026.11.0
+    container_name: pitch-coach-tunnel
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate --protocol http2 run --url http://app:8000
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - app
+    restart: unless-stopped
+    networks:
+      - coach-net
+
+  # No domain? A temporary https address, new each time this container starts: docker compose --profile try-tunnel up -d
+  try-tunnel:
+    image: cloudflare/cloudflared:2026.11.0
+    container_name: pitch-coach-try-tunnel
+    profiles: ["try-tunnel"]
+    command: tunnel --no-autoupdate --protocol http2 --url http://app:8000
+    depends_on:
+      - app
+    restart: unless-stopped
+    networks:
+      - coach-net
+
 volumes:
   postgres-data:
-  whisper-models:
-  piper-models:
   app-data:
 
 networks:

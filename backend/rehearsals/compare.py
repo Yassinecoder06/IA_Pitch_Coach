@@ -40,14 +40,11 @@ def compare_cues(a: List[Dict[str, Any]], b: List[Dict[str, Any]]) -> List[Dict[
 def raw_facts(r: Dict[str, Any]) -> Dict[str, Optional[float]]:
     """Plain measurements behind the scores (units differ, so these are shown, not scored)."""
     a = r.get("analysis") or {}
-    s = r.get("sensors") or {}
     return {
         "duration_s": r.get("duration_sec"),
         "wpm": (a.get("pace") or {}).get("wpm"),
         "fillers_per_min": (a.get("fillers") or {}).get("per_minute"),
         "pitch_range_st": (a.get("prosody") or {}).get("range_st"),
-        "eye_contact_pct": s.get("eye_contact_pct"),
-        "posture_avg": s.get("posture_avg"),
         "hedges_per_min": (a.get("language") or {}).get("hedges_per_minute"),
     }
 
@@ -65,7 +62,7 @@ def compare(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
         "facts": [{"metric": k, "a": fa[k], "b": fb[k], "delta": _delta(fa[k], fb[k])} for k in fa],
         "cues": compare_cues(a.get("cues") or [], b.get("cues") or []),
         "priorities": {
-            "a": [p["title"] for p in ((a.get("judge") or {}).get("priorities") or [])],
-            "b": [p["title"] for p in ((b.get("judge") or {}).get("priorities") or [])],
+            "a": [p["title"] for p in ((a.get("feedback") or {}).get("priorities") or [])],
+            "b": [p["title"] for p in ((b.get("feedback") or {}).get("priorities") or [])],
         },
     }

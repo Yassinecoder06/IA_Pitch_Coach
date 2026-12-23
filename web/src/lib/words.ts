@@ -12,3 +12,9 @@ export function joinWords(words: { w: string }[]): string {
   }
   return out;
 }
+
+export interface TimedWord {
+  w: string;
+  start: number;
+  end: number;
+}

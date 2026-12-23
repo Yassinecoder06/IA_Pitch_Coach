@@ -1,4 +1,4 @@
-.PHONY: dev api web test test-live test-web e2e lint build migrate docker-up docker-down clean
+.PHONY: dev api web test test-web e2e lint build migrate docker-up docker-down clean
 
 dev:
 	@echo "Starting development backend and web server..."
@@ -11,15 +11,12 @@ web:
 	cd web && npm run dev
 
 test:
-	pytest tests/ -m "not live"
-
-test-live:  # needs GEMINI_API_KEY and/or OLLAMA_API_KEY
-	pytest tests/ -m live -v
+	pytest tests/
 
 test-web:
 	cd web && npm run typecheck && npm run lint && npm run test
 
-e2e: build  # real backend + Chrome; set GEMINI_API_KEY / OLLAMA_API_KEY for the live-AI checks
+e2e: build  # the real backend in Chrome, with a fake microphone and transcription service
 	cd web && npx playwright test
 
 lint:

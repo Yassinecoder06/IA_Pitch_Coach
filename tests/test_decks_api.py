@@ -1,10 +1,9 @@
 import io
-import json
 
 import pytest
 
 from backend.decks import pptx_tools
-from backend.llm import router as router_mod
+from tests.conftest import become_someone_else
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
@@ -20,8 +19,8 @@ OUTLINE = {
 }
 
 
-def test_outline_deck_lifecycle(owner_client):
-    c = owner_client
+def test_outline_deck_lifecycle(signed_in):
+    c = signed_in
     deck = c.post("/api/decks", json=OUTLINE).json()
     assert [s["title"] for s in deck["slides"]] == ["Shipping is broken", "FreightPilot", "The ask"]
     assert c.get("/api/decks").json()["decks"][0]["slide_count"] == 3
@@ -44,20 +43,19 @@ def test_outline_deck_lifecycle(owner_client):
     assert c.get(f"/api/decks/{deck['id']}").status_code == 404
 
 
-def test_decks_are_profile_scoped(owner_client):
-    c = owner_client
+def test_decks_are_profile_scoped(signed_in):
+    c = signed_in
     deck = c.post("/api/decks", json=OUTLINE).json()
-    other = c.post("/api/profiles", json={"name": "Other"}).json()
-    c.post(f"/api/profiles/{other['id']}/select", json={})
+    become_someone_else(c)
     assert c.get("/api/decks").json()["decks"] == []
     assert c.get(f"/api/decks/{deck['id']}").status_code == 404
     assert c.delete(f"/api/decks/{deck['id']}").status_code == 404
 
 
-def test_export_pptx_keeps_titles_and_notes(owner_client):
+def test_export_pptx_keeps_titles_and_notes(signed_in):
     from pptx import Presentation
 
-    c = owner_client
+    c = signed_in
     deck = c.post("/api/decks", json=OUTLINE).json()
     res = c.get(f"/api/decks/{deck['id']}/export.pptx")
     assert res.status_code == 200 and "attachment" in res.headers["content-disposition"]
@@ -74,8 +72,8 @@ def test_pptx_text_extraction():
 
 
 @pytest.mark.skipif(not pptx_tools.soffice_path(), reason="LibreOffice not installed")
-def test_convert_pptx_with_libreoffice(owner_client):
-    c = owner_client
+def test_convert_pptx_with_libreoffice(signed_in):
+    c = signed_in
     data = pptx_tools.make_sample_pptx([
         {"title": "Problem", "bullets": ["Shipping costs"], "notes": "Pain first."},
         {"title": "Solution", "bullets": ["Pooling"], "notes": ""},
@@ -89,50 +87,3 @@ def test_convert_pptx_with_libreoffice(owner_client):
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     # Not a PPTX
     assert c.post("/api/decks/convert-pptx", files={"file": ("x.pptx", b"hello", "application/octet-stream")}).status_code == 415
-
-
-class FakeJSON:
-    def __init__(self, payload):
-        self.payload = payload
-        self.calls = []
-
-    async def generate_json(self, messages, model, **kw):
-        self.calls.append(messages[-1].content)
-        return json.dumps(self.payload)
-
-
-def test_generate_deck_scales_budgets_to_requested_length(owner_client, monkeypatch):
-    fake = FakeJSON({"title": "FreightPilot", "slides": [
-        {"kind": "hook", "title": "Shipping eats margins", "bullets": ["30% overpay"], "notes": "n " * 50, "time_budget_sec": 10},
-        {"kind": "problem", "title": "No leverage", "bullets": [], "notes": "n " * 50, "time_budget_sec": 10},
-        {"kind": "solution", "title": "Pool and book", "bullets": [], "notes": "n " * 50, "time_budget_sec": 10},
-        {"kind": "ask", "title": "$1.5M seed", "bullets": [], "notes": "n " * 50, "time_budget_sec": 10},
-    ]})
-
-    async def resolve(self, ref):
-        return fake, "m"
-    monkeypatch.setattr(router_mod.LLMRouter, "resolve_provider_and_model", resolve)
-
-    res = owner_client.post("/api/decks/generate", json={"company": "FreightPilot", "one_liner": "Freight pooling for retailers", "minutes": 2})
-    assert res.status_code == 200, res.text
-    deck = res.json()
-    assert deck["source"] == "ai" and deck["slides"][0]["kind"] == "hook"
-    assert abs(sum(s["time_budget_sec"] for s in deck["slides"]) - 120) <= 4
-    assert "120 seconds" in fake.calls[0]
-    assert deck["brief"]["company"] == "FreightPilot"
-
-
-def test_critique_keeps_only_real_slides(owner_client, monkeypatch):
-    fake = FakeJSON({"overall": "Clear story.", "missing_sections": ["traction"], "slides": [
-        {"slide_number": 2, "density": "too_dense", "issues": ["Two ideas"], "suggestion": "Split it"},
-        {"slide_number": 9, "density": "ok", "issues": [], "suggestion": ""},
-    ]})
-
-    async def resolve(self, ref):
-        return fake, "m"
-    monkeypatch.setattr(router_mod.LLMRouter, "resolve_provider_and_model", resolve)
-    deck = owner_client.post("/api/decks", json=OUTLINE).json()
-    crit = owner_client.post(f"/api/decks/{deck['id']}/critique").json()
-    assert [s["slide_number"] for s in crit["slides"]] == [2]
-    assert len(crit["density"]) == 3 and crit["missing_sections"] == ["traction"]
-    assert owner_client.get(f"/api/decks/{deck['id']}").json()["critique"]["overall"] == "Clear story."

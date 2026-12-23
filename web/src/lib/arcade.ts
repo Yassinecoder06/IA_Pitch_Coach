@@ -2,11 +2,11 @@ import { request } from './api';
 import type { Difficulty, GameId } from '@/features/arcade/games';
 
 export interface ArcadeSummary {
-  games: { id: GameId; title: string; metric: string; needs: string[]; bests: Partial<Record<Difficulty, number>> }[];
+  games: { id: GameId; title: string; metric: string; bests: Partial<Record<Difficulty, number>> }[];
   recent: { id: string; game: GameId; difficulty: Difficulty; score: number; created_at: string }[];
   streak_days: number;
   played_today: boolean;
-  queue: { game: GameId; reason: string }[];
+  queue: { game: GameId; reason: string | null }[];
 }
 
 export const arcadeApi = {

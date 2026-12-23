@@ -1,4 +1,4 @@
-"""In-memory exponential backoff for secret guessing (passphrase, profile PINs)."""
+"""In-memory exponential backoff for password guessing."""
 
 from __future__ import annotations
 

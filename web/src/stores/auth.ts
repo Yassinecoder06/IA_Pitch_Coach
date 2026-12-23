@@ -1,31 +1,25 @@
 import { create } from 'zustand';
-import type { Profile } from '@/lib/types';
+import type { Account } from '@/lib/types';
 import { api } from '@/lib/api';
-import { coachSocket } from '@/lib/ws';
 import { queryClient } from '@/lib/queryClient';
 
 interface AuthState {
-  profile: Profile | null;
-  setProfile: (p: Profile | null) => void;
-  /** Switches the active profile: new cookie, fresh caches, and a socket bound to the new profile. */
-  switchProfile: (id: string, pin?: string) => Promise<Profile>;
+  /** undefined while the first check is running, null when locked. */
+  account: Account | null | undefined;
+  setAccount: (account: Account | null) => void;
+  update: (patch: Partial<Account>) => Promise<void>;
   lock: () => Promise<void>;
 }
 
-export const useAuth = create<AuthState>(set => ({
-  profile: null,
-  setProfile: profile => set({ profile }),
-  switchProfile: async (id, pin) => {
-    const profile = await api.selectProfile(id, pin);
-    coachSocket.disconnect();
-    queryClient.clear();
-    set({ profile });
-    return profile;
+export const useAuth = create<AuthState>((set, get) => ({
+  account: undefined,
+  setAccount: account => {
+    if (account?.id !== get().account?.id) queryClient.clear(); // nothing stays on screen or in memory after locking
+    set({ account });
   },
+  update: async patch => set({ account: (await api.updateAccount(patch)).account }),
   lock: async () => {
-    await api.logoutOwner().catch(() => undefined);
-    coachSocket.disconnect();
-    queryClient.clear();
-    window.location.assign('/');
+    await api.lock();
+    get().setAccount(null);
   },
 }));

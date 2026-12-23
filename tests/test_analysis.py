@@ -105,11 +105,10 @@ def test_clean_language_has_no_flags():
 
 
 # ---------- clarity ----------
-def test_clarity_flags_low_confidence_and_missing_terms():
+def test_clarity_flags_missing_terms():
     w = words_from("FreightPilot pools volume for retailers", prob=0.95)
-    w[2]["prob"] = 0.2
     res = pronunciation.clarity(w, ["Meet FreightPilot and Carrierhub\nSave 30% with marketplace automation"])
-    assert res["unclear_count"] == 1 and res["unclear"][0]["text"] == "volume"
+    assert res["avg_confidence"] == 0.95
     assert "carrierhub" in res["key_terms_missing"] and "marketplace" in res["key_terms_missing"]
     assert "freightpilot" not in res["key_terms_missing"]  # said clearly
     assert "meet" not in res["key_terms_missing"] and "save" not in res["key_terms_missing"]  # sentence starts
@@ -137,27 +136,24 @@ def test_full_analysis_produces_scores_segments_and_stable_cue_ids():
         {"idx": 1, "title": "Solution", "notes": "", "time_budget_sec": 10},
         {"idx": 2, "title": "Ask", "notes": "", "time_budget_sec": 10},
     ]
-    sensors = {"camera": True, "eye_contact_pct": 40.0, "posture_avg": 70.0, "fidget_avg": 0.6, "sway_avg": 0.1,
-               "posture_issue_seconds": {"arms_crossed": 12}, "duration_s": 30, "face_present_pct": 95,
-               "timeline": [{"t": t, "gaze": 0.2, "gazeState": "lost"} for t in range(10, 26)]}
     a = analyse_take(w, tone_wav(30, lambda t: 150 + 30 * np.sin(t)), 30.0,
-                     [{"index": 0, "t": 0}, {"index": 1, "t": 10}, {"index": 2, "t": 25.5}], slides, sensors, 30)
+                     [{"index": 0, "t": 0}, {"index": 1, "t": 10}, {"index": 2, "t": 25.5}], slides, 30)
 
     assert [s["slide_idx"] for s in a["segments"]] == [0, 1, 2]
     assert a["segments"][1]["stats"]["wpm"] > 200
     ids = {c["id"] for c in a["cues"]}
-    assert "pace_fast@1" in ids and "low_eye_contact@1" in ids and "fidget" in ids and "posture_arms_crossed" in ids
+    assert "pace_fast@1" in ids
     assert a["fillers"]["count"] >= 4
     assert set(a["scores"]) == set(scores.METRICS)
     assert all(v is None or 0 <= v <= 100 for v in a["scores"].values())
-    assert a["scores"]["eye_contact"] == 40.0 and 0 < a["delivery_score"] < 100
+    assert 0 < a["delivery_score"] < 100
 
 
-def test_analysis_without_camera_or_deck():
-    a = analyse_take(words_from("We help retailers ship for less."), None, 4.0, [], [], {}, None)
-    assert a["scores"]["eye_contact"] is None and a["scores"]["timing"] is None
+def test_analysis_without_deck():
+    a = analyse_take(words_from("We help retailers ship for less."), None, 4.0, [], [], None)
+    assert a["scores"]["timing"] is None
     assert a["segments"] == [{"slide_idx": 0, "start": 0.0, "end": 4.0, "stats": a["segments"][0]["stats"], "title": None}]
-    assert generate_cues(a, {}, {}) == a["cues"]
+    assert generate_cues(a) == a["cues"]
 
 
 def test_join_words_reattaches_split_tokens():
@@ -175,6 +171,16 @@ def test_split_brand_name_counts_as_said():
     assert "freightpilot" not in pronunciation.clarity(w, ["We are FreightPilot"])["key_terms_missing"]
 
 
-def test_cue_labels_keep_title_case():
-    a = analyse_take(words_from(" ".join(["fast"] * 40) + ".", step=0.2), None, 8.0, [], [{"idx": 0, "title": "FreightPilot Seed"}], {}, None)
-    assert any("FreightPilot Seed" in c["message"] for c in a["cues"])
+def test_cues_name_their_slide():
+    a = analyse_take(words_from(" ".join(["fast"] * 40) + ".", step=0.2), None, 8.0, [], [{"idx": 0, "title": "FreightPilot Seed"}], None)
+    assert any(c["message"].startswith("You rushed slide 1 at") for c in a["cues"])
+
+
+def test_a_free_talk_has_no_slides_and_its_pace_starts_at_the_first_word():
+    w = words_from(" ".join(["slow"] * 30) + ".", start=10.0, step=0.7)  # 86 words a minute, after 10 s of getting ready
+    a = analyse_take(w, None, 40.0, [{"index": 0, "t": 0}], [], None)
+    assert a["pace"]["wpm"] == a["segments"][0]["stats"]["wpm"] == pytest.approx(86, abs=2)
+    slow = next(c for c in a["cues"] if c["kind"] == "pace_slow")
+    assert slow["message"].startswith("This take dragged at 8")
+    assert slow["id"] == "pace_slow" and slow["slide_idx"] is None and slow["evidence"] == "30 words in 21s"
+    assert not any("lide" in c["message"] for c in a["cues"] + generate_cues(a, "fr"))

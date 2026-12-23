@@ -1,1 +1,1 @@
-"""Training arcade: short drills driven by the live sensors."""
+"""Training arcade: short drills driven by the microphone."""

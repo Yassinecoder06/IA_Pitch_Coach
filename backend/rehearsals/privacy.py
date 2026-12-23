@@ -1,43 +1,22 @@
-"""Recording retention: keep recordings or not, and delete them after N days."""
+"""Recording retention: the owner chooses whether audio is kept, and for how long."""
 
 from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from typing import Any, Dict, Optional
+from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from backend.db import database
-from backend.db.models import AppSettings, Rehearsal
+from backend.db.models import Profile, Rehearsal
 from backend.db.types import utcnow
 
 logger = logging.getLogger(__name__)
 
 
-async def get_settings() -> Dict[str, Any]:
-    async with database.session() as s:
-        row = await s.get(AppSettings, 1)
-        return {
-            "keep_recordings": True if row is None else bool(row.keep_recordings),
-            "recording_retention_days": None if row is None else row.recording_retention_days,
-        }
-
-
-async def save_settings(keep_recordings: bool, retention_days: Optional[int]) -> Dict[str, Any]:
-    async with database.session() as s:
-        row = await s.get(AppSettings, 1)
-        if not row:
-            row = AppSettings(id=1)
-            s.add(row)
-        row.keep_recordings = keep_recordings
-        row.recording_retention_days = retention_days
-    await sweep_recordings()
-    return await get_settings()
-
-
 async def drop_recording(rehearsal_id: str, profile_id: Optional[str] = None) -> bool:
-    """Deletes a rehearsal's audio file; the report and transcript stay."""
+    """Deletes a take's audio file; the report and transcript stay."""
     from backend.rehearsals.service import recordings_dir
 
     async with database.session() as s:
@@ -49,17 +28,19 @@ async def drop_recording(rehearsal_id: str, profile_id: Optional[str] = None) ->
         return True
 
 
-async def sweep_recordings() -> int:
-    """Applies the retention setting to every stored recording. Returns how many were deleted."""
-    settings = await get_settings()
-    days = settings["recording_retention_days"]
-    if settings["keep_recordings"] and not days:
-        return 0
+async def sweep_recordings(profile_id: Optional[str] = None) -> int:
+    """Applies the owner's choice to its stored recordings. Returns how many were deleted."""
     async with database.session() as s:
-        q = select(Rehearsal.id).where(Rehearsal.audio_path.is_not(None), Rehearsal.status.in_(("done", "failed")))
-        if settings["keep_recordings"]:
-            q = q.where(Rehearsal.created_at < utcnow() - timedelta(days=days))
-        ids = (await s.execute(q)).scalars().all()
+        q = select(Profile).where(or_(Profile.keep_recordings.is_(False), Profile.recording_retention_days.is_not(None)))
+        if profile_id:
+            q = q.where(Profile.id == profile_id)
+        ids = []
+        for p in (await s.execute(q)).scalars().all():
+            takes = select(Rehearsal.id).where(
+                Rehearsal.profile_id == p.id, Rehearsal.audio_path.is_not(None), Rehearsal.status.in_(("done", "failed")))
+            if p.keep_recordings:
+                takes = takes.where(Rehearsal.created_at < utcnow() - timedelta(days=p.recording_retention_days))
+            ids += (await s.execute(takes)).scalars().all()
     for rid in ids:
         await drop_recording(rid)
     if ids:

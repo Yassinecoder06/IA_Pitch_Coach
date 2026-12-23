@@ -27,97 +27,114 @@ def _cue(kind: str, severity: str, message: str, slide: Optional[int] = None, t:
     }
 
 
-def generate_cues(a: Dict[str, Any], sensors: Dict[str, Any], slide_titles: Dict[int, str]) -> List[Dict[str, Any]]:
+MESSAGES: Dict[str, Dict[str, str]] = {
+    "en": {
+        "slide": "slide {n}",
+        "take": "this take",
+        "pace_fast": "You rushed {slide} at {wpm:.0f} words a minute. Slow down to 130-160.",
+        "pace_slow": "{Slide} dragged at {wpm:.0f} words a minute.",
+        "pace_evidence": "{words} words in {secs:.0f}s",
+        "time_over": "{Slide} took {secs:.0f}s instead of {budget:.0f}s.",
+        "time_under": "{Slide} got only {secs:.0f}s of the {budget:.0f}s you planned: is it doing its job?",
+        "filler_cluster": "{n} fillers on {slide}: pause silently instead.",
+        "monotone": "Your pitch stayed within {st} semitones: vary your voice on key numbers.",
+        "monotone_evidence": "pitch range {st} st",
+        "upspeak": "{n} statements ended with a rising pitch, which sounds unsure. Land your sentences down.",
+        "long_pause": "A {secs:.1f}s silence at {at:.0f}s: did you lose your thread?",
+        "hesitation": "{n} mid-sentence hesitations. Rehearse the transitions until they flow.",
+        "fillers": "{rate} fillers per minute ({top}).",
+        "hedging": "{n} hedges ({examples}) weaken your claims. State them with evidence.",
+        "passive": "{n} passive sentences: say who did what.",
+        "jargon": "{n} jargon words: use plain English.",
+        "weak_verb": "{n} weak verbs (get, make, do): pick stronger ones.",
+        "missing_key_terms": "Key terms from your slides never came up: {terms}.",
+    },
+    "fr": {
+        "slide": "la diapositive {n}",
+        "take": "cette prise",
+        "pace_fast": "Vous avez précipité {slide} à {wpm:.0f} mots/min. Ralentissez vers 130-160.",
+        "pace_slow": "{Slide} a traîné à {wpm:.0f} mots/min.",
+        "pace_evidence": "{words} mots en {secs:.0f} s",
+        "time_over": "{Slide} a duré {secs:.0f} s pour un budget de {budget:.0f} s.",
+        "time_under": "{Slide} n'a eu que {secs:.0f} s sur un budget de {budget:.0f} s : remplit-elle son rôle ?",
+        "filler_cluster": "{n} mots parasites sur {slide} : marquez plutôt une pause silencieuse.",
+        "monotone": "Votre voix est restée dans {st} demi-tons : variez l'intonation sur les chiffres clés.",
+        "monotone_evidence": "amplitude de {st} demi-tons",
+        "upspeak": "{n} affirmations finissaient sur une intonation montante, ce qui sonne hésitant. Faites descendre vos fins de phrase.",
+        "long_pause": "Un silence de {secs:.1f} s à {at:.0f} s : avez-vous perdu le fil ?",
+        "hesitation": "{n} hésitations en milieu de phrase. Répétez les transitions jusqu'à ce qu'elles soient fluides.",
+        "fillers": "{rate} mots parasites par minute ({top}).",
+        "hedging": "{n} formules prudentes ({examples}) affaiblissent vos affirmations. Appuyez-les sur des preuves.",
+        "passive": "{n} phrases à la voix passive : dites qui fait quoi.",
+        "jargon": "{n} mots de jargon : employez des mots simples.",
+        "weak_verb": "{n} verbes faibles (faire, avoir, mettre) : choisissez des verbes plus forts.",
+        "missing_key_terms": "Des termes clés de vos diapositives n'ont jamais été prononcés : {terms}.",
+    },
+}
+
+
+def generate_cues(a: Dict[str, Any], lang: Optional[str] = "en") -> List[Dict[str, Any]]:
+    """Coaching cues, worded in the language of the pitch ("en" or "fr")."""
+    msgs = MESSAGES.get((lang or "en")[:2], MESSAGES["en"])
     cues: List[Dict[str, Any]] = []
 
-    def cap(text: str) -> str:
-        return text[:1].upper() + text[1:]
-
-    def label(idx: int) -> str:
-        title = slide_titles.get(idx)
-        return f'slide {idx + 1}{f" ({title})" if title else ""}'
+    def say(key: str, idx: Optional[int] = None, **kw: Any) -> str:
+        where = msgs["take"] if idx is None else msgs["slide"].format(n=idx + 1)
+        return msgs[key].format(slide=where, Slide=where[:1].upper() + where[1:], **kw)
 
     for seg in a["segments"]:
-        idx, st = seg["slide_idx"], seg["stats"]
+        idx, st = None if a["free_talk"] else seg["slide_idx"], seg["stats"]
+        evidence = say("pace_evidence", words=st["words"], secs=st["spoken"])
         if st["words"] >= 15 and st["wpm"] > 175:
-            cues.append(_cue("pace_fast", "warn", f"You rushed {label(idx)} at {st['wpm']:.0f} wpm. Slow down to 130-160.",
-                             idx, seg["start"], f"{st['words']} words in {st['duration']:.0f}s", st["wpm"]))
+            cues.append(_cue("pace_fast", "warn", say("pace_fast", idx, wpm=st["wpm"]), idx, seg["start"], evidence, st["wpm"]))
         elif st["words"] >= 15 and st["wpm"] < 110:
-            cues.append(_cue("pace_slow", "info", f"{cap(label(idx))} dragged at {st['wpm']:.0f} wpm.",
-                             idx, seg["start"], f"{st['words']} words in {st['duration']:.0f}s", st["wpm"]))
+            cues.append(_cue("pace_slow", "info", say("pace_slow", idx, wpm=st["wpm"]), idx, seg["start"], evidence, st["wpm"]))
         budget = st.get("budget")
         if budget and st["duration"] > budget * 1.5:
-            cues.append(_cue("time_over", "warn", f"{cap(label(idx))} took {st['duration']:.0f}s against a {budget:.0f}s budget.",
+            cues.append(_cue("time_over", "warn", say("time_over", idx, secs=st["duration"], budget=budget),
                              idx, seg["start"], None, st["duration"]))
         elif budget and st["duration"] < budget * 0.5 and st["duration"] > 0:
-            cues.append(_cue("time_under", "info", f"{cap(label(idx))} got only {st['duration']:.0f}s of a {budget:.0f}s budget: is it doing its job?",
+            cues.append(_cue("time_under", "info", say("time_under", idx, secs=st["duration"], budget=budget),
                              idx, seg["start"], None, st["duration"]))
         if st["fillers"] >= 3 and st["fillers"] / max(st["duration"] / 60, 1 / 60) > 6:
-            cues.append(_cue("filler_cluster", "warn", f"{st['fillers']} fillers on {label(idx)}: pause silently instead.",
+            cues.append(_cue("filler_cluster", "warn", say("filler_cluster", idx, n=st["fillers"]),
                              idx, seg["start"], None, st["fillers"]))
-        if st.get("eye_contact_pct") is not None and st["eye_contact_pct"] < 50 and st["duration"] >= 8:
-            cues.append(_cue("low_eye_contact", "warn", f"Eye contact dropped to {st['eye_contact_pct']:.0f}% on {label(idx)}: look at the lens, not the slide.",
-                             idx, seg["start"], None, st["eye_contact_pct"]))
 
     pro, up = a["prosody"], a["upspeak"]
     if pro["monotone"]:
-        cues.append(_cue("monotone", "critical", f"Your pitch stayed within {pro['range_st']} semitones: vary your voice on key numbers.",
-                         evidence=f"pitch range {pro['range_st']} st", value=pro["range_st"]))
+        cues.append(_cue("monotone", "critical", say("monotone", st=pro["range_st"]),
+                         evidence=say("monotone_evidence", st=pro["range_st"]), value=pro["range_st"]))
     if up["rising"] >= 2 and up["share"] >= 0.3:
         first = up["items"][0]
-        cues.append(_cue("upspeak", "warn", f"{up['rising']} statements ended with a rising pitch, which sounds unsure. Land your sentences down.",
-                         t=first["t"], value=up["share"]))
+        cues.append(_cue("upspeak", "warn", say("upspeak", n=up["rising"]), t=first["t"], value=up["share"]))
 
     pauses = a["pauses"]
     for p in [p for p in pauses["items"] if p["kind"] == "long"][:2]:
-        cues.append(_cue("long_pause", "info", f"A {p['duration']:.1f}s silence at {p['start']:.0f}s: did you lose your thread?",
+        cues.append(_cue("long_pause", "info", say("long_pause", secs=p["duration"], at=p["start"]),
                          t=p["start"], value=p["duration"]))
     minutes = max(a["duration"] / 60, 1 / 60)
     if pauses["hesitation"] / minutes > 4:
-        cues.append(_cue("hesitation", "warn", f"{pauses['hesitation']} mid-sentence hesitations. Rehearse the transitions until they flow.",
-                         value=pauses["hesitation"]))
+        cues.append(_cue("hesitation", "warn", say("hesitation", n=pauses["hesitation"]), value=pauses["hesitation"]))
     if a["fillers"]["per_minute"] > 6 and not any(c["kind"] == "filler_cluster" for c in cues):
         top = ", ".join(f'"{k}" x{v}' for k, v in sorted(a["fillers"]["by_word"].items(), key=lambda kv: -kv[1])[:3])
-        cues.append(_cue("fillers", "warn", f"{a['fillers']['per_minute']} fillers per minute ({top}).", value=a["fillers"]["per_minute"]))
+        cues.append(_cue("fillers", "warn", say("fillers", rate=a["fillers"]["per_minute"], top=top),
+                         value=a["fillers"]["per_minute"]))
 
-    lang = a["language"]
-    hedges = [i for i in lang["items"] if i["kind"] in ("hedge", "apology")]
+    lang_items = a["language"]["items"]
+    hedges = [i for i in lang_items if i["kind"] in ("hedge", "apology")]
     if len(hedges) >= 3:
         examples = ", ".join(sorted({f'"{h["text"]}"' for h in hedges})[:3])
-        cues.append(_cue("hedging", "warn", f"{len(hedges)} hedges ({examples}) weaken your claims. State them with evidence.",
+        cues.append(_cue("hedging", "warn", say("hedging", n=len(hedges), examples=examples),
                          t=hedges[0]["t"], value=len(hedges)))
-    for kind, minimum, text in (("passive", 3, "passive sentences: say who did what"),
-                                ("jargon", 2, "jargon words: use plain English"),
-                                ("weak_verb", 4, "weak verbs (get, make, do): pick stronger ones")):
-        found = [i for i in lang["items"] if i["kind"] == kind]
+    for kind, minimum in (("passive", 3), ("jargon", 2), ("weak_verb", 4)):
+        found = [i for i in lang_items if i["kind"] == kind]
         if len(found) >= minimum:
-            cues.append(_cue(kind, "info", f"{len(found)} {text}.", t=found[0]["t"], value=len(found)))
+            cues.append(_cue(kind, "info", say(kind, n=len(found)), t=found[0]["t"], value=len(found)))
 
     clar = a["clarity"]
-    if clar["unclear_count"] >= 5:
-        sample = ", ".join(f'"{u["text"]}"' for u in clar["unclear"][:3])
-        cues.append(_cue("unclear_words", "info", f"{clar['unclear_count']} words were hard to make out ({sample}). Articulate the ends of words.",
-                         t=clar["unclear"][0]["t"], value=clar["unclear_count"]))
     if clar["key_terms_missing"]:
-        cues.append(_cue("missing_key_terms", "info",
-                         f"Key terms from your slides never came up: {', '.join(clar['key_terms_missing'][:4])}.",
+        cues.append(_cue("missing_key_terms", "info", say("missing_key_terms", terms=", ".join(clar["key_terms_missing"][:4])),
                          value=len(clar["key_terms_missing"])))
-
-    if sensors.get("camera"):
-        duration = max(sensors.get("duration_s") or a["duration"], 1)
-        for issue, secs in (sensors.get("posture_issue_seconds") or {}).items():
-            if secs / duration >= 0.2:
-                text = {"arms_crossed": "Arms crossed", "slouching": "Slouching", "hand_on_face": "Hand on your face",
-                        "shoulders_tilted": "Shoulders tilted", "hands_hidden": "Hands out of view"}.get(issue, issue)
-                cues.append(_cue(f"posture_{issue}", "warn" if issue in ("arms_crossed", "slouching") else "info",
-                                 f"{text} for {secs:.0f}s ({100 * secs / duration:.0f}% of the talk).", value=secs))
-        if (sensors.get("fidget_avg") or 0) > 0.5:
-            cues.append(_cue("fidget", "warn", "Frequent fidgeting. Rest your hands between gestures.", value=sensors["fidget_avg"]))
-        if (sensors.get("sway_avg") or 0) > 0.5:
-            cues.append(_cue("sway", "info", "You swayed side to side. Plant your feet.", value=sensors["sway_avg"]))
-        if sensors.get("face_present_pct") is not None and sensors["face_present_pct"] < 60:
-            cues.append(_cue("off_camera", "warn", f"Your face was in frame only {sensors['face_present_pct']:.0f}% of the time.",
-                             value=sensors["face_present_pct"]))
 
     cues.sort(key=lambda c: (SEVERITY_ORDER[c["severity"]], c["t"] if c["t"] is not None else 1e9))
     return cues[:MAX_CUES]

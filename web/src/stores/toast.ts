@@ -14,7 +14,7 @@ export const useToast = create<ToastState>(set => ({
   show: (message, tone = 'info') => {
     clearTimeout(timer);
     set({ message, tone });
-    timer = setTimeout(() => set({ message: null }), 3500);
+    timer = setTimeout(() => set({ message: null }), 5000);
   },
 }));
 

@@ -1,10 +1,11 @@
 import { request } from './api';
-import type { Scorecard, TranscriptWord } from './types';
-import type { SensorSummary } from './sensors/session';
+import type { Scorecard } from './types';
+import type { PitchLanguage } from './language';
+import type { TimedWord } from './words';
 
 export type MetricKey =
-  | 'pace' | 'fillers' | 'pauses' | 'vocal_variety' | 'energy' | 'eye_contact'
-  | 'posture' | 'composure' | 'language' | 'clarity' | 'timing';
+  | 'pace' | 'fillers' | 'pauses' | 'vocal_variety' | 'energy'
+  | 'language' | 'clarity' | 'timing';
 
 export type Scores = Partial<Record<MetricKey, number | null>> & { delivery?: number | null; content?: number | null };
 
@@ -25,19 +26,19 @@ export interface SegmentStats {
   words: number;
   wpm: number;
   fillers: number;
-  eye_contact_pct: number | null;
-  gaze_avg: number | null;
   text: string;
 }
 
-export interface Judgement {
+export interface Feedback {
   scorecard: Scorecard;
   summary: string;
   strengths: string[];
   priorities: { title: string; detail: string; evidence: string[] }[];
   slide_feedback: { slide_idx: number; feedback: string; suggested_line: string | null }[];
   rewrite: { original: string; improved: string } | null;
-  model?: string;
+  /** The chat app that wrote it. */
+  source?: string;
+  created_at?: string;
 }
 
 export interface LanguageItem {
@@ -57,7 +58,7 @@ export interface Analysis {
   prosody: { median_hz: number; range_st: number; monotone: boolean; dynamics_db: number; windows: { start: number; t?: number; range_st: number }[] };
   upspeak: { sentences_checked: number; rising: number; share: number; items: { word_index: number; t: number; rise_st: number }[] };
   language: { counts: Record<string, number>; hedges_per_minute: number; items: LanguageItem[] };
-  clarity: { avg_confidence: number; unclear_count: number; unclear: { word_index: number; text: string; t: number; prob: number }[]; key_terms_missing: string[]; key_terms_unclear: string[] };
+  clarity: { avg_confidence: number; key_terms_missing: string[] };
   scores: Scores;
   delivery_score: number | null;
   target_seconds: number | null;
@@ -67,7 +68,7 @@ export interface RehearsalSummary {
   id: string;
   deck_id: string | null;
   title: string;
-  status: 'ready' | 'recording' | 'processing' | 'done' | 'failed';
+  status: 'ready' | 'processing' | 'done' | 'failed';
   progress: string | null;
   target_seconds: number | null;
   duration_sec: number | null;
@@ -75,17 +76,18 @@ export interface RehearsalSummary {
   scores: Scores | null;
   cue_ids: string[];
   error: string | null;
+  /** Language the take was spoken in. */
+  language: 'en' | 'fr' | null;
   created_at: string;
   completed_at: string | null;
 }
 
 export interface Rehearsal extends RehearsalSummary {
   transcript: string | null;
-  words: TranscriptWord[];
+  words: TimedWord[];
   analysis: Analysis | null;
-  sensors: Partial<SensorSummary> & { slide_events?: { index: number; t: number }[] };
   cues: Cue[];
-  judge: Judgement | null;
+  feedback: Feedback | null;
   segments: { slide_idx: number; start: number; end: number; stats: SegmentStats }[];
   has_audio: boolean;
 }
@@ -96,9 +98,6 @@ export const METRIC_LABELS: Record<MetricKey, string> = {
   pauses: 'Pauses',
   vocal_variety: 'Vocal variety',
   energy: 'Vocal energy',
-  eye_contact: 'Eye contact',
-  posture: 'Posture',
-  composure: 'Composure',
   language: 'Word choice',
   clarity: 'Clarity',
   timing: 'Timing',
@@ -124,32 +123,36 @@ export interface Goal {
   status: 'met' | 'not_met' | 'no_data';
 }
 
-export interface PrivacySettings {
-  keep_recordings: boolean;
-  recording_retention_days: number | null;
+export interface TakeInfo {
+  title: string;
+  deck_id: string | null;
+  target_seconds: number | null;
+  language: PitchLanguage;
+  slide_events: { index: number; t: number }[];
 }
 
 export const SCORE_LABELS: Record<string, string> = { overall: 'Overall', delivery: 'Delivery', content: 'Content', ...METRIC_LABELS };
 
 /** Raw measurements: label, unit, and which direction is better (null = a target band). */
 export const FACT_INFO: Record<string, { label: string; unit: string; better: 'up' | 'down' | null }> = {
-  duration_s: { label: 'Duration', unit: 's', better: null },
-  wpm: { label: 'Pace', unit: 'wpm', better: null },
-  fillers_per_min: { label: 'Fillers', unit: '/min', better: 'down' },
-  pitch_range_st: { label: 'Pitch range', unit: 'st', better: 'up' },
-  eye_contact_pct: { label: 'Eye contact', unit: '%', better: 'up' },
-  posture_avg: { label: 'Posture', unit: '', better: 'up' },
-  hedges_per_min: { label: 'Hedges', unit: '/min', better: 'down' },
+  duration_s: { label: 'Length', unit: 'seconds', better: null },
+  wpm: { label: 'Pace', unit: 'words a minute', better: null },
+  fillers_per_min: { label: 'Fillers', unit: 'a minute', better: 'down' },
+  pitch_range_st: { label: 'Pitch range', unit: 'semitones', better: 'up' },
+  hedges_per_min: { label: 'Hedges', unit: 'a minute', better: 'down' },
 };
 
 export const rehearsalsApi = {
-  create: (body: { title: string; deck_id?: string | null; target_seconds?: number | null }) =>
-    request<RehearsalSummary>('/rehearsals', { method: 'POST', body: JSON.stringify(body) }),
+  submit: (audio: Blob, info: TakeInfo) => {
+    const form = new FormData();
+    form.append('audio', audio, 'take');
+    form.append('info', JSON.stringify(info));
+    return request<RehearsalSummary>('/rehearsals', { method: 'POST', body: form });
+  },
+  retry: (id: string) => request<{ ok: boolean }>(`/rehearsals/${id}/retry`, { method: 'POST' }),
   list: (deckId?: string) => request<{ rehearsals: RehearsalSummary[] }>(`/rehearsals${deckId ? `?deck_id=${deckId}` : ''}`),
   get: (id: string) => request<Rehearsal>(`/rehearsals/${id}`),
   remove: (id: string) => request<{ ok: boolean }>(`/rehearsals/${id}`, { method: 'DELETE' }),
-  reanalyse: (id: string) => request<Rehearsal>(`/rehearsals/${id}/reanalyse`, { method: 'POST' }),
-  startQa: (id: string) => request<{ session_id: string }>(`/rehearsals/${id}/qa`, { method: 'POST' }),
   audioUrl: (id: string) => `/api/rehearsals/${id}/audio`,
   deleteAudio: (id: string) => request<{ ok: boolean }>(`/rehearsals/${id}/audio`, { method: 'DELETE' }),
   compare: (a: string, b: string) => request<Comparison>(`/rehearsals/compare?a=${a}&b=${b}`),
@@ -157,6 +160,4 @@ export const rehearsalsApi = {
   addGoal: (g: { metric: string; op: string; target: number; target_max?: number | null }) =>
     request<Goal>('/rehearsals/goals', { method: 'POST', body: JSON.stringify(g) }),
   deleteGoal: (id: string) => request<{ ok: boolean }>(`/rehearsals/goals/${id}`, { method: 'DELETE' }),
-  privacy: () => request<PrivacySettings>('/rehearsals/privacy'),
-  savePrivacy: (p: PrivacySettings) => request<PrivacySettings>('/rehearsals/privacy', { method: 'PUT', body: JSON.stringify(p) }),
 };

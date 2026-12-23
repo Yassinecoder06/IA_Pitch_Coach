@@ -1,171 +1,119 @@
-"""
-AI Pitch Coach - Main Application Entrypoint
-============================================
-FastAPI backend with local-first Owner authentication, multi-AI provider registry,
-streaming speech-to-text, real-time coaching evaluation, and text-to-speech.
-"""
+"""Pitch Coach: the website's API, the MCP server chat apps connect to, and the built web client."""
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.routing import Route
 
-# Ensure backend package is in python path
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from backend.api.routers.ai import router as ai_router
+from backend.api.body_limit import BodyLimit
 from backend.api.routers.arcade import router as arcade_router
-
-# Import API routers
 from backend.api.routers.auth import router as auth_router
+from backend.api.routers.connect import router as connect_router
 from backend.api.routers.decks import router as decks_router
-from backend.api.routers.profiles import router as profiles_router
+from backend.api.routers.hot_seats import router as hot_seats_router
 from backend.api.routers.rehearsals import router as rehearsals_router
-from backend.api.routers.sessions import router as sessions_router
-from backend.api.routers.system import router as system_router
-from backend.api.routers.tts import router as tts_router
-from backend.auth.owner import owner_service
+from backend.auth.owner import get_owner, print_setup_code
 from backend.config.settings import settings
 from backend.db import database
-from backend.storage.provider_repository import migrate_legacy_encryption
-from backend.voice.stt import load_model as load_stt_model
-from backend.voice.tts import preload_tts_model
-from backend.ws.coach import handle_websocket_connection
-from backend.ws.rehearsal import handle_rehearsal_connection
+from backend.mcp_server.oauth import sweep_grants
+from backend.mcp_server.server import mcp, mcp_app
+from backend.rehearsals.privacy import sweep_recordings
+from backend.rehearsals.service import rehearsal_service
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logger = logging.getLogger("pitch_coach")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application startup and shutdown lifecycle management."""
-    print("\n" + "=" * 65)
-    print("AI Pitch Coach - Starting Up")
-    print("=" * 65)
+    await database.upgrade()  # a broken schema must stop startup, not limp along
+    await rehearsal_service.fail_interrupted()
 
-    # 1. Apply database migrations. A broken schema must stop startup, not limp along.
-    await database.upgrade()
-    print("[Database] Schema is up to date.")
-    migrated = await migrate_legacy_encryption()
-    if migrated:
-        print(f"[Security] Re-encrypted {migrated} provider key(s) with the new secret key.")
-
-    from backend.rehearsals.privacy import sweep_recordings
-    await sweep_recordings()
-
-    async def retention_loop():
+    async def housekeeping():
         while True:
-            await asyncio.sleep(6 * 3600)
             try:
                 await sweep_recordings()
-            except Exception as e:  # never let housekeeping take the server down
-                print(f"[Privacy] Retention sweep failed: {e}")
-    retention_task = asyncio.create_task(retention_loop())
+                await sweep_grants()
+            except Exception:  # never let housekeeping take the server down
+                logger.exception("Housekeeping failed")
+            await asyncio.sleep(6 * 3600)
 
-    # 2. Check Owner Configuration (from Muse)
-    owner_service.reset_cache()
-    if not await owner_service.is_configured():
-        code = owner_service.get_or_create_setup_code()
-        print("\n" + "#" * 65)
-        print("  FIRST-RUN SETUP CODE (CLAIM YOUR LOCAL PITCH COACH):")
-        print(f"  >>>  {code}  <<<")
-        print("  Enter this code in your browser to set your owner passphrase.")
-        print("#" * 65 + "\n")
-    else:
-        print("[Auth] Owner passphrase is configured. Ready to unlock.")
-
-    # 3. Preload Models if enabled
-    if settings.preload_stt_model:
-        print("[STT] Preloading speech-to-text model...")
-        try:
-            load_stt_model()
-            print("[STT] Speech-to-text model preloaded.")
-        except Exception as e:
-            print(f"[STT] Warning: STT preload failed: {e}")
-
-    if settings.preload_tts_model:
-        print("[TTS] Preloading Piper TTS voice model...")
-        try:
-            preload_tts_model()
-            print("[TTS] Voice model preloaded.")
-        except Exception as e:
-            print(f"[TTS] Warning: TTS preload failed: {e}")
-
-    print(f"\n[Ready] Application running on http://{settings.host}:{settings.port}")
-    print("=" * 65 + "\n")
-
-    yield
-
-    retention_task.cancel()
-    print("[Shutdown] AI Pitch Coach shutting down.")
+    task = asyncio.create_task(housekeeping())
+    if not settings.stt_api_key:
+        logger.warning("STT_API_KEY is not set: takes will be saved but cannot be transcribed.")
+    if not settings.secure_cookies:
+        logger.warning(f"PUBLIC_URL is {settings.public_url}: chat apps can only connect to an https address.")
+    async with mcp.session_manager.run():
+        logger.info(f"Ready on {settings.public_url} (MCP server at {settings.public_url}/mcp)")
+        print_setup_code(configured=await get_owner() is not None)
+        yield
+    task.cancel()
 
 
-# Create FastAPI application
-app = FastAPI(
-    title="AI Pitch Coach",
-    description="Real-time voice-first startup pitch coaching with multi-AI orchestration and local owner security.",
-    version="3.0.0",
-    lifespan=lifespan
-)
+app = FastAPI(title="Pitch Coach", version="5.0.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+app.add_middleware(BodyLimit)
 
 # CORS only for the local Vite dev server; the production client is served same-origin.
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
 )
 
-# Register REST Routers
-app.include_router(auth_router)
-app.include_router(profiles_router)
-app.include_router(decks_router)
-app.include_router(rehearsals_router)
-app.include_router(arcade_router)
-app.include_router(ai_router)
-app.include_router(sessions_router)
-app.include_router(tts_router)
-app.include_router(system_router)
+
+@app.middleware("http")
+async def browser_safety(request, call_next):
+    """Another site must not be able to frame the consent page and trick a click out of someone,
+    and a passphrase must never be typed on a plain http page (the tunnel answers on both)."""
+    if settings.secure_cookies and request.headers.get("x-forwarded-proto") == "http":
+        query = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(f"{settings.public_url}{request.url.path}{query}", status_code=308)
+    response = await call_next(request)
+    if settings.secure_cookies:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
 
 
-# Register WebSocket endpoint
-@app.websocket("/ws")
-async def websocket_route(websocket: WebSocket):
-    await handle_websocket_connection(websocket)
+for router in (auth_router, decks_router, rehearsals_router, hot_seats_router, arcade_router, connect_router):
+    app.include_router(router)
 
 
-@app.websocket("/ws/rehearsal")
-async def rehearsal_websocket_route(websocket: WebSocket):
-    await handle_rehearsal_connection(websocket)
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
 
 
-# Mount Web Client (React Vite build)
+# /mcp, /authorize, /token, /register, /revoke and /.well-known/*: handled whole by the MCP app
+app.router.routes.extend(Route(r.path, endpoint=mcp_app) for r in mcp_app.routes)
+
 web_dist = ROOT_DIR / "web" / "dist"
-old_frontend = ROOT_DIR / "frontend"
-
 if web_dist.exists():
     app.mount("/assets", StaticFiles(directory=str(web_dist / "assets")), name="assets")
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        file_path = web_dist / full_path
-        if file_path.is_file():
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        file_path = (web_dist / full_path).resolve()
+        if file_path.is_relative_to(web_dist) and file_path.is_file():
             return FileResponse(file_path)
-        return FileResponse(web_dist / "index.html")
-elif old_frontend.exists():
-    app.mount("/static", StaticFiles(directory=str(old_frontend)), name="static")
-
-    @app.get("/")
-    async def serve_old_index():
-        return FileResponse(old_frontend / "index.html")
+        return FileResponse(web_dist / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 if __name__ == "__main__":

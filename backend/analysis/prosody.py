@@ -10,6 +10,7 @@ import soundfile as sf
 
 SR = 16000
 HOP = 320  # 20 ms
+PIECE, CONTEXT = 1500, 25  # frames: 30 s at a time, with half a second of what surrounds it
 MONOTONE_SEMITONES = 3.0  # p10..p90 spread under this reads as monotone (threshold from iamspeaker)
 UPSPEAK_SEMITONES = 2.0
 MIN_VOICED_FRAMES = 25
@@ -30,8 +31,12 @@ def pitch_track(y: np.ndarray) -> np.ndarray:
     import librosa
     if len(y) < SR // 2:
         return np.full(0, np.nan)
-    f0, _, _ = librosa.pyin(y, fmin=65, fmax=400, sr=SR, frame_length=1024, hop_length=HOP)
-    return f0
+    pieces, total = [], 1 + len(y) // HOP
+    for i in range(0, total, PIECE):  # in one go, 15 minutes would take over 1 GB of memory
+        lo = max(0, i - CONTEXT)
+        f0, _, _ = librosa.pyin(y[lo * HOP:(i + PIECE + CONTEXT) * HOP], fmin=65, fmax=400, sr=SR, frame_length=1024, hop_length=HOP)
+        pieces.append(f0[i - lo:i - lo + PIECE])
+    return np.concatenate(pieces)[:total]
 
 
 def _semitone_range(f0: np.ndarray) -> float:

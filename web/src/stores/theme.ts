@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 
 export type ThemeChoice = 'dark' | 'light' | 'system';
@@ -24,10 +25,9 @@ function apply(choice: ThemeChoice) {
 interface ThemeState {
   choice: ThemeChoice;
   setChoice: (choice: ThemeChoice) => void;
-  toggle: () => void;
 }
 
-export const useTheme = create<ThemeState>((set, get) => ({
+export const useTheme = create<ThemeState>(set => ({
   choice: readChoice(),
   setChoice: choice => {
     try {
@@ -38,13 +38,21 @@ export const useTheme = create<ThemeState>((set, get) => ({
     apply(choice);
     set({ choice });
   },
-  toggle: () => get().setChoice(resolve(get().choice) === 'dark' ? 'light' : 'dark'),
 }));
-
-/** The theme actually shown ('system' resolved). */
-export const useResolvedTheme = () => resolve(useTheme(s => s.choice));
 
 apply(useTheme.getState().choice);
 media?.addEventListener('change', () => {
   if (useTheme.getState().choice === 'system') apply('system');
 });
+
+const subscribe = (changed: () => void) => {
+  const off = useTheme.subscribe(changed);
+  media?.addEventListener('change', changed);
+  return () => {
+    off();
+    media?.removeEventListener('change', changed);
+  };
+};
+
+/** The theme on screen now, with "same as my device" worked out. */
+export const useResolvedTheme = () => useSyncExternalStore(subscribe, () => resolve(useTheme.getState().choice));

@@ -1,306 +1,299 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Crosshair, Loader2, Play, Square, StickyNote } from 'lucide-react';
-import { decksApi, type Deck } from '@/lib/decks';
-import { rehearsalsApi } from '@/lib/rehearsals';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, Mic, Presentation, Square, StickyNote } from 'lucide-react';
+import { PageHeader } from '@/components/PageHeader';
+import { Sending, useLeaveWarning } from '@/components/Sending';
+import { LanguagePicker } from '@/components/ui/LanguagePicker';
 import { SlideView } from '@/features/decks/SlideView';
-import { CameraView } from './components/CameraView';
-import { Hud } from './components/Hud';
-import { LiveCaptions } from './components/LiveCaptions';
-import { useLiveTake } from './useLiveTake';
+import { decksApi, type Deck } from '@/lib/decks';
+import { clock, count, day, errorText } from '@/lib/format';
+import { rehearsalsApi, type TakeInfo } from '@/lib/rehearsals';
+import { useAuth } from '@/stores/auth';
+import { useSensors } from '@/stores/sensors';
 import { toast } from '@/stores/toast';
+import { Hud } from './components/Hud';
+import { useTake } from './useTake';
 
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+interface Finished {
+  audio: Blob;
+  info: TakeInfo;
+}
 
 export function StudioPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const language = useAuth(s => s.account!.language);
   const decks = useQuery({ queryKey: ['decks'], queryFn: decksApi.list });
-  const [deckId, setDeckId] = useState<string>(params.get('deck') ?? '');
+  const [deckId, setDeckId] = useState(params.get('deck') ?? '');
   const deck = useQuery({ queryKey: ['deck', deckId], queryFn: () => decksApi.get(deckId), enabled: !!deckId });
-  const [minutes, setMinutes] = useState<number>(3);
-  const [camera, setCamera] = useState(true);
+  const [minutes, setMinutes] = useState('3');
   const [title, setTitle] = useState('');
-  const [rehearsalId, setRehearsalId] = useState<string | null>(null);
-  const take = useLiveTake();
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [finished, setFinished] = useState<Finished | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const take = useTake();
+  const live = take.phase === 'live';
+  const target = Math.min(3600, Math.max(10, Math.round((Number(minutes) || 3) * 60)));
 
-  // Default target length: the deck's slide budgets.
+  // Default length: the time planned for the deck's slides.
   useEffect(() => {
     const total = deck.data?.slides.reduce((s, x) => s + (x.time_budget_sec ?? 0), 0) ?? 0;
-    if (total > 0) setMinutes(Math.round((total / 60) * 2) / 2);
+    if (total > 0) setMinutes(String(Math.max(0.5, Math.round((total / 60) * 2) / 2)));
   }, [deck.data]);
 
-  async function start() {
+  useLeaveWarning(live || !!finished);
+
+  const send = useCallback(async (f: Finished) => {
+    setSendError(null);
     try {
-      const r = await rehearsalsApi.create({
-        title: title.trim() || `${deck.data?.title ?? 'Free talk'} · ${new Date().toLocaleString()}`,
-        deck_id: deckId || null,
-        target_seconds: Math.round(minutes * 60),
-      });
-      setRehearsalId(r.id);
-      await take.start({ camera, mic: true, video: videoRef.current, rehearsalId: r.id });
+      const { id } = await rehearsalsApi.submit(f.audio, f.info);
+      void qc.invalidateQueries({ queryKey: ['rehearsals'] });
+      setFinished(null);
+      navigate(`/report/${id}`, { replace: true });
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not start', 'error');
+      setSendError(errorText(e));
     }
-  }
+  }, [navigate, qc]);
 
-  async function stop() {
-    if (!rehearsalId) return;
-    const res = await take.stop(rehearsalId);
-    if (res?.rehearsalId) navigate(`/report/${res.rehearsalId}`);
-  }
+  const stop = useCallback(async () => {
+    const result = await take.stop();
+    if (!result?.audio) {
+      toast('Nothing was recorded. Check your microphone and start again.', 'error');
+      return;
+    }
+    const f: Finished = {
+      audio: result.audio,
+      info: {
+        title: title.trim() || `${deck.data?.title ?? 'Free talk'}, ${day(new Date().toISOString())}`,
+        deck_id: deckId || null,
+        target_seconds: target,
+        language,
+        slide_events: deck.data ? result.slide_events : [{ index: 0, t: 0 }],
+      },
+    };
+    setFinished(f);
+    void send(f);
+  }, [take, title, deck.data, deckId, target, language, send]);
 
-  const live = take.phase === 'live';
-  const busy = take.phase === 'finishing' || take.phase === 'analysing';
-
+  const first = deck.data?.slides[0];
   return (
-    <div className="h-full overflow-hidden">
-      {/* The camera element must exist before start() so the stream can attach to it. */}
-      <div className={live || busy ? 'hidden' : 'h-full overflow-y-auto p-6'}>
-        <Setup
-          decks={decks.data?.decks ?? []}
-          deckId={deckId}
-          setDeckId={setDeckId}
-          deck={deck.data}
-          minutes={minutes}
-          setMinutes={setMinutes}
-          camera={camera}
-          setCamera={setCamera}
-          title={title}
-          setTitle={setTitle}
-          starting={take.phase === 'starting'}
-          onStart={start}
-          error={take.error}
-        />
-      </div>
-      <Presenter
-        visible={live || busy}
-        deck={deck.data}
-        camera={camera}
-        videoRef={videoRef}
-        targetSeconds={minutes * 60}
-        take={take}
-        onStop={stop}
-      />
-      {busy && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70" role="status">
-          <div className="rounded-2xl bg-neutral-900 p-6 text-center">
-            <Loader2 className="mx-auto h-8 w-8 animate-spin text-purple-400" />
-            <p className="mt-3 font-semibold">{take.phase === 'finishing' ? 'Finishing the transcript...' : 'Analysing your rehearsal...'}</p>
-            {take.progress && <p className="mt-1 text-sm text-neutral-400">{take.progress}</p>}
-          </div>
-        </div>
+    <>
+      {finished ? (
+        <Sending audio={finished.audio} title={finished.info.title} error={sendError} onRetry={() => void send(finished)} />
+      ) : (
+        !live && (
+          <form
+            className="page"
+            onSubmit={e => {
+              e.preventDefault();
+              void take.start(true);
+            }}
+          >
+            <PageHeader title="Rehearsal Studio" hint="Present as if it were the real thing. You get a full report when you stop." />
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+              <div className="card space-y-5">
+                <label className="label">
+                  Deck
+                  <select className="field" value={deckId} onChange={e => setDeckId(e.target.value)}>
+                    <option value="">No deck, free talk</option>
+                    {(decks.data?.decks ?? []).map(d => (
+                      <option key={d.id} value={d.id}>
+                        {d.title} ({count(d.slide_count, 'slide')})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <label className="label">
+                    Target length, in minutes
+                    <input className="field" type="number" min={0.5} max={60} step={0.5} required value={minutes} onChange={e => setMinutes(e.target.value)} />
+                  </label>
+                  <label className="label">
+                    Name this take
+                    <input className="field" value={title} maxLength={200} onChange={e => setTitle(e.target.value)} placeholder="Demo day, run 3" />
+                  </label>
+                </div>
+                <div>
+                  <p className="label mb-1.5">Language of the talk</p>
+                  <LanguagePicker />
+                </div>
+                {take.error && (
+                  <p role="alert" className="text-sm font-medium text-rose-300">
+                    {take.error}
+                  </p>
+                )}
+                <button className="btn btn-primary min-h-[52px] w-full text-base" disabled={take.phase === 'starting' || (!!deckId && !deck.data)}>
+                  <Mic className="h-5 w-5" /> {take.phase === 'starting' ? 'Allow the microphone…' : 'Start rehearsal'}
+                </button>
+              </div>
+
+              <div className="card space-y-4">
+                {first && deck.data ? (
+                  <>
+                    <SlideView deckId={deck.data.id} slide={first} version={deck.data.updated_at} />
+                    <ol className="grid grid-cols-4 gap-2">
+                      {deck.data.slides.slice(1, 5).map(s => (
+                        <li key={s.idx}>
+                          <SlideView deckId={deck.data!.id} slide={s} version={deck.data!.updated_at} />
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="hint">
+                      Arrow keys or space change slides. Your speaker notes show as a teleprompter. <Link className="link" to={`/decks/${deck.data.id}`}>Edit this deck</Link>
+                    </p>
+                  </>
+                ) : (
+                  <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 text-center">
+                    <Presentation className="h-10 w-10 text-purple-400" aria-hidden />
+                    <h2>{deckId ? 'Opening your deck…' : 'Just talk, or bring your slides'}</h2>
+                    <p className="hint max-w-sm">With a deck you also get time, pace and advice for every slide.</p>
+                    <Link to="/decks" className="btn">
+                      Add a deck
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          </form>
+        )
       )}
-    </div>
+      {live && <Presenter deck={deck.data} target={target} take={take} onStop={stop} />}
+    </>
   );
 }
 
-function Setup(props: {
-  decks: { id: string; title: string; slide_count: number }[];
-  deckId: string;
-  setDeckId: (v: string) => void;
+function Presenter({ deck, target, take, onStop }: {
   deck?: Deck;
-  minutes: number;
-  setMinutes: (v: number) => void;
-  camera: boolean;
-  setCamera: (v: boolean) => void;
-  title: string;
-  setTitle: (v: string) => void;
-  starting: boolean;
-  onStart: () => void;
-  error: string | null;
-}) {
-  const field = 'w-full rounded-xl border border-white/10 bg-neutral-900 px-3 py-2 text-sm focus:border-purple-500 focus:outline-none';
-  return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-xl font-bold">Rehearsal Studio</h1>
-      <p className="text-sm text-neutral-400">
-        Present your deck as if it were the real thing. Use the arrow keys or space to change slides. You get a full report when you stop.
-      </p>
-      <label className="block text-sm">
-        Deck
-        <select className={field} value={props.deckId} onChange={e => props.setDeckId(e.target.value)} aria-label="Deck">
-          <option value="">No deck (free talk)</option>
-          {props.decks.map(d => (
-            <option key={d.id} value={d.id}>
-              {d.title} ({d.slide_count} slides)
-            </option>
-          ))}
-        </select>
-      </label>
-      {props.deck && props.deck.slides[0] && (
-        <div className="w-64">
-          <SlideView deckId={props.deck.id} slide={props.deck.slides[0]} />
-        </div>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm">
-          Target length (minutes)
-          <input type="number" min={0.5} max={60} step={0.5} className={field} value={props.minutes} onChange={e => props.setMinutes(Number(e.target.value))} aria-label="Target length" />
-        </label>
-        <label className="block text-sm">
-          Name this take (optional)
-          <input className={field} value={props.title} onChange={e => props.setTitle(e.target.value)} placeholder="e.g. Demo day run 3" aria-label="Take name" />
-        </label>
-      </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={props.camera} onChange={e => props.setCamera(e.target.checked)} /> Use the camera for eye contact and posture (processed on this computer only)
-      </label>
-      {props.error && <p className="text-sm text-rose-400" role="alert">{props.error}</p>}
-      <button onClick={props.onStart} disabled={props.starting} className="flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-2.5 font-semibold hover:bg-purple-500 disabled:opacity-50">
-        <Play className="h-4 w-4" /> {props.starting ? 'Starting...' : 'Start rehearsal'}
-      </button>
-    </div>
-  );
-}
-
-function Presenter({
-  visible,
-  deck,
-  camera,
-  videoRef,
-  targetSeconds,
-  take,
-  onStop,
-}: {
-  visible: boolean;
-  deck?: Deck;
-  camera: boolean;
-  videoRef: React.MutableRefObject<HTMLVideoElement | null>;
-  targetSeconds: number;
-  take: ReturnType<typeof useLiveTake>;
+  target: number;
+  take: ReturnType<typeof useTake>;
   onStop: () => void;
 }) {
   const [index, setIndex] = useState(0);
-  const [showNotes, setShowNotes] = useState(true);
   const [elapsed, setElapsed] = useState(0);
   const [slideStart, setSlideStart] = useState(0);
+  const [stopping, setStopping] = useState(false);
+  const [notes, setNotes] = useState(true);
   const slides = deck?.slides ?? [];
-  const live = take.phase === 'live';
+  const { slide: markSlide, session } = take;
 
   useEffect(() => {
-    if (!live) return;
-    setIndex(0);
-    setSlideStart(0);
-    const t = setInterval(() => setElapsed(take.session.current?.elapsed ?? 0), 250);
+    const t = setInterval(() => setElapsed(session.current?.elapsed ?? 0), 250);
     return () => clearInterval(t);
-  }, [live, take.session]);
+  }, [session]);
 
-  const go = useCallback(
-    (next: number) => {
-      if (!slides.length) return;
-      const clamped = Math.max(0, Math.min(slides.length - 1, next));
-      if (clamped === index) return;
-      setIndex(clamped);
-      setSlideStart(take.session.current?.elapsed ?? 0);
-      take.slide(clamped);
-    },
-    [index, slides.length, take],
-  );
+  const go = useCallback((next: number) => {
+    if (next < 0 || next >= slides.length || next === index) return;
+    setIndex(next);
+    setSlideStart(session.current?.elapsed ?? 0);
+    markSlide(next);
+  }, [index, slides.length, session, markSlide]);
 
   useEffect(() => {
-    if (!live) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
-      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
-        e.preventDefault();
-        go(index + 1);
-      } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
-        e.preventDefault();
-        go(index - 1);
-      }
+      if (e.key === ' ' && (e.target as HTMLElement)?.tagName === 'BUTTON') return; // space presses the focused button
+      const step = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      go(index + step);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [live, go, index]);
+  }, [go, index]);
 
   const slide = slides[index];
-  const budget = slide?.time_budget_sec ?? (slides.length ? targetSeconds / slides.length : null);
+  const budget = slide?.time_budget_sec ?? (slides.length ? target / slides.length : null);
   const onSlide = elapsed - slideStart;
-  const overSlide = budget ? onSlide > budget : false;
-  const overTotal = elapsed > targetSeconds;
-  const progressPct = useMemo(() => Math.min(100, (elapsed / targetSeconds) * 100), [elapsed, targetSeconds]);
+  const late = elapsed > target;
+  const slideLate = budget != null && onSlide > budget;
 
+  // Covers the sidebar too: one stray click there would lose the take.
   return (
-    <div className={visible ? 'grid h-full grid-cols-1 gap-3 overflow-y-auto p-3 xl:grid-cols-[minmax(0,1fr)_360px]' : 'hidden'}>
-      <section className="flex min-h-0 flex-col gap-3">
-        <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-neutral-900/70 px-4 py-2">
-          <span className="text-sm text-neutral-400" data-testid="slide-counter">
-            {slides.length ? `Slide ${index + 1} / ${slides.length}` : 'Free talk'}
-          </span>
-          {slides.length > 0 && (
-            <span className={`font-mono text-sm ${overSlide ? 'text-rose-300' : 'text-neutral-200'}`} title="Time on this slide">
-              {fmt(onSlide)}
-              {budget ? ` / ${fmt(budget)}` : ''}
-            </span>
-          )}
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" aria-hidden>
-            <div className={`h-full ${overTotal ? 'bg-rose-500' : 'bg-purple-500'}`} style={{ width: `${progressPct}%` }} />
-          </div>
-          <span className={`font-mono text-sm ${overTotal ? 'text-rose-300' : ''}`} data-testid="total-timer">
-            {fmt(elapsed)} / {fmt(targetSeconds)}
-          </span>
-          {camera && live && (
-            <button
-              onClick={async () => {
-                toast('Look straight into the camera lens for 3 seconds...');
-                const ok = await take.calibrate();
-                toast(ok ? 'Eye contact calibrated.' : 'No face found; calibration skipped.', ok ? 'info' : 'error');
-              }}
-              className="rounded-lg p-1.5 text-neutral-400 hover:bg-white/5"
-              title="Calibrate eye contact"
-              aria-label="Calibrate eye contact"
-            >
-              <Crosshair className="h-4 w-4" />
-            </button>
-          )}
-          <button onClick={onStop} disabled={!live} className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-sm font-semibold hover:bg-rose-500 disabled:opacity-50">
-            <Square className="h-4 w-4" /> Stop
-          </button>
-        </header>
-
-        {slide && deck ? (
-          <div className="flex min-h-0 flex-col gap-2">
-            <div className="relative">
-              <SlideView deckId={deck.id} slide={slide} />
-              <button onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous slide" className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 disabled:opacity-0">
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button onClick={() => go(index + 1)} disabled={index >= slides.length - 1} aria-label="Next slide" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 disabled:opacity-0">
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="grid gap-2 md:grid-cols-[200px_minmax(0,1fr)]">
-              <div>
-                <span className="text-[11px] uppercase tracking-wider text-neutral-500">Next</span>
-                {slides[index + 1] ? <SlideView deckId={deck.id} slide={slides[index + 1]} compact /> : <p className="text-xs text-neutral-500">Last slide</p>}
-              </div>
-              <div className="rounded-2xl bg-neutral-900/70 p-3">
-                <button onClick={() => setShowNotes(s => !s)} className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-neutral-500 hover:text-white" aria-pressed={showNotes}>
-                  <StickyNote className="h-3.5 w-3.5" /> Teleprompter {showNotes ? 'on' : 'off'}
-                </button>
-                {showNotes && <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-neutral-200">{slide.notes || 'No notes for this slide.'}</p>}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="min-h-[300px] flex-1">
-            <LiveCaptions placeholder="Free talk: just start speaking." />
-          </div>
-        )}
-      </section>
-
-      <aside className="space-y-3">
-        <CameraView ref={videoRef} overlay={false} active={live && camera} />
-        <Hud />
+    <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-app">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-white/10 bg-neutral-950 px-4 py-3 sm:px-6">
+        <span className="chip bg-rose-500/15 text-rose-300">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" aria-hidden /> Recording
+        </span>
         {slide && (
-          <div className="h-40">
-            <LiveCaptions />
-          </div>
+          <p className="text-sm">
+            <span data-testid="slide-counter" className="font-semibold">Slide {index + 1} of {slides.length}</span>
+            {budget != null && (
+              <span className={`ml-3 tabular-nums ${slideLate ? 'font-bold text-rose-300' : 'text-neutral-400'}`}>
+                {clock(onSlide)} of {clock(budget)}
+              </span>
+            )}
+          </p>
         )}
-      </aside>
+        <div className="hidden h-2 min-w-[120px] flex-1 overflow-hidden rounded-full bg-white/10 sm:block" aria-hidden>
+          <div className={`h-full rounded-full ${late ? 'bg-rose-500' : 'bg-purple-500'}`} style={{ width: `${Math.min(100, (elapsed / target) * 100)}%` }} />
+        </div>
+        <p className={`ml-auto text-xl font-bold tabular-nums ${late ? 'text-rose-300' : ''}`} data-testid="total-timer">
+          {clock(elapsed)} <span className="text-sm font-medium text-neutral-400">of {clock(target)}</span>
+        </p>
+        <button
+          onClick={() => {
+            setStopping(true);
+            onStop();
+          }}
+          disabled={stopping}
+          className="btn btn-stop"
+        >
+          <Square className="h-4 w-4" /> Stop
+        </button>
+      </header>
+
+      <div className="grid flex-1 content-start gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className="min-w-0 space-y-4">
+          {slide && deck ? (
+            <>
+              {/* As big as fits above the notes. */}
+              <div className="mx-auto max-w-[max(18rem,calc((100dvh-21rem)*16/9))]">
+                <SlideView deckId={deck.id} slide={slide} version={deck.updated_at} />
+              </div>
+              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
+                <div className="card">
+                  <button className="flex items-center gap-1.5 text-sm font-medium text-neutral-400 hover:text-white" aria-pressed={notes} onClick={() => setNotes(n => !n)}>
+                    <StickyNote className="h-4 w-4" aria-hidden /> {notes ? 'Hide' : 'Show'} teleprompter
+                  </button>
+                  {notes && <p className="mt-2 whitespace-pre-wrap text-xl leading-relaxed">{slide.notes || 'No notes for this slide.'}</p>}
+                </div>
+                <div className="flex gap-2 md:flex-col">
+                  <div className="hidden md:block">
+                    {slides[index + 1] ? <SlideView deckId={deck.id} slide={slides[index + 1]} version={deck.updated_at} /> : <p className="card text-center text-sm text-neutral-400">This is the last slide</p>}
+                  </div>
+                  <button className="btn btn-icon min-h-[52px] md:hidden" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous slide">
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button className="btn btn-primary min-h-[52px] flex-1 md:min-h-[44px] md:flex-none" onClick={() => go(index + 1)} disabled={index >= slides.length - 1}>
+                    Next slide <ChevronRight className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-5 text-center lg:min-h-[60vh]">
+              <Level />
+              <p className="text-2xl font-bold sm:text-3xl">Talk to one person, not to the room.</p>
+            </div>
+          )}
+        </section>
+
+        <aside className="space-y-4">
+          <Hud compact />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Your voice, so you can see the microphone hears you. */
+function Level() {
+  const level = useSensors(s => Math.min(1, Math.max(0, ((s.voice?.levelDb ?? -60) + 55) / 40)));
+  return (
+    <div className="flex h-24 items-center gap-2" aria-hidden>
+      {[0.45, 0.75, 1, 0.6, 0.9, 0.5, 0.35].map((k, i) => (
+        <span key={i} className="w-2.5 rounded-full bg-purple-500 transition-[height] duration-100" style={{ height: `${10 + level * k * 86}px` }} />
+      ))}
     </div>
   );
 }

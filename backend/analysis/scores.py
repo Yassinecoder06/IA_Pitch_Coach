@@ -9,8 +9,7 @@ from statistics import mean
 from typing import Any, Dict, Optional
 
 TARGET_WPM = (130, 160)
-METRICS = ("pace", "fillers", "pauses", "vocal_variety", "energy", "eye_contact", "posture", "composure",
-           "language", "clarity", "timing")
+METRICS = ("pace", "fillers", "pauses", "vocal_variety", "energy", "language", "clarity", "timing")
 
 
 def _lerp(x: float, x0: float, y0: float, x1: float, y1: float) -> float:
@@ -42,7 +41,7 @@ def timing_score(duration: float, target: Optional[float]) -> Optional[float]:
     return _clamp(_lerp(r, 0.9, 100, 0.5, 0) if r < 0.9 else _lerp(r, 1.05, 100, 1.5, 0))
 
 
-def compute_scores(a: Dict[str, Any], sensors: Dict[str, Any], target_seconds: Optional[float]) -> Dict[str, Optional[float]]:
+def compute_scores(a: Dict[str, Any], target_seconds: Optional[float]) -> Dict[str, Optional[float]]:
     pauses = a["pauses"]
     minutes = max(a["duration"] / 60, 1 / 60)
     hesitation_pm = pauses["hesitation"] / minutes
@@ -61,21 +60,12 @@ def compute_scores(a: Dict[str, Any], sensors: Dict[str, Any], target_seconds: O
     language = _clamp(100 - 12 * a["language"]["hedges_per_minute"] - 3 * lang.get("jargon", 0)
                       - 2 * lang.get("passive", 0) - 2 * lang.get("weak_verb", 0) - 4 * lang.get("repetition", 0))
 
-    camera = bool(sensors.get("camera"))
-    fidget, sway = sensors.get("fidget_avg"), sensors.get("sway_avg")
-    composure = None
-    if camera and fidget is not None and sway is not None:
-        composure = _clamp(100 - 60 * fidget - 40 * sway)
-
     return {
         "pace": pace_score(a["pace"]["wpm"]),
         "fillers": _clamp(100 * (1 - a["fillers"]["per_minute"] / 12)) if a["word_count"] else None,
         "pauses": pause_score if a["word_count"] else None,
         "vocal_variety": variety,
         "energy": energy,
-        "eye_contact": sensors.get("eye_contact_pct") if camera else None,
-        "posture": sensors.get("posture_avg") if camera else None,
-        "composure": composure,
         "language": language if a["word_count"] else None,
         "clarity": _clamp(_lerp(a["clarity"]["avg_confidence"], 0.6, 40, 0.92, 100)) if a["word_count"] else None,
         "timing": timing_score(a["duration"], target_seconds),

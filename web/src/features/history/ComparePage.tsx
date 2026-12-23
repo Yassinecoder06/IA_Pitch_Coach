@@ -1,24 +1,28 @@
 import React, { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownRight, ArrowUpRight, CheckCircle2, Minus, PlusCircle, RefreshCcw } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, CheckCircle2, CirclePlus, Repeat } from 'lucide-react';
+import { PageHeader } from '@/components/PageHeader';
+import { day, errorText } from '@/lib/format';
 import { FACT_INFO, rehearsalsApi, SCORE_LABELS } from '@/lib/rehearsals';
 
-/** "12 st", "167 wpm", "3/min" but "94%" and "13s". */
-const withUnit = (v: number, unit = '') => `${Math.round(v * 10) / 10}${/^[a-z]/i.test(unit) && unit !== 's' ? ' ' : ''}${unit}`;
+const GROUPS = [
+  { status: 'resolved', title: 'Fixed', icon: CheckCircle2, tone: 'text-emerald-300', empty: 'Nothing fixed yet.' },
+  { status: 'persisting', title: 'Still there', icon: Repeat, tone: 'text-amber-300', empty: 'Nothing carried over.' },
+  { status: 'new', title: 'New', icon: CirclePlus, tone: 'text-rose-300', empty: 'No new problems.' },
+] as const;
 
-/** ▲ / ▼ with icon, sign and colour, so direction never depends on colour alone. */
-function Delta({ value, better = 'up', unit = '' }: { value: number | null; better?: 'up' | 'down' | null; unit?: string }) {
-  if (value == null) return <span className="text-neutral-600">--</span>;
-  if (Math.abs(value) < 0.05) return <span className="inline-flex items-center gap-0.5 text-neutral-400"><Minus className="h-3 w-3" /> 0</span>;
-  const improved = better === null ? null : better === 'up' ? value > 0 : value < 0;
-  const cls = improved === null ? 'text-neutral-300' : improved ? 'text-emerald-300' : 'text-rose-300';
-  const Icon = value > 0 ? ArrowUpRight : ArrowDownRight;
+/** Direction and judgement never depend on colour alone. */
+function Change({ delta, better = 'up' }: { delta: number | null; better?: 'up' | 'down' | null }) {
+  if (delta == null) return <span className="text-neutral-500">–</span>;
+  if (delta === 0) return <span className="text-neutral-400">same</span>;
+  const good = better && delta > 0 === (better === 'up');
+  const Icon = delta > 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={`inline-flex items-center gap-0.5 font-mono ${cls}`} aria-label={`${value > 0 ? 'up' : 'down'} ${Math.abs(value)}${unit}${improved === null ? '' : improved ? ', better' : ', worse'}`}>
-      <Icon className="h-3.5 w-3.5" />
-      {value > 0 ? '+' : ''}
-      {withUnit(value, unit)}
+    <span className={`inline-flex items-center gap-0.5 font-semibold ${!better ? 'text-neutral-300' : good ? 'text-emerald-300' : 'text-rose-300'}`}>
+      <Icon className="h-4 w-4" aria-hidden />
+      {Math.abs(delta)}
+      <span className="sr-only">{delta > 0 ? ' higher' : ' lower'}{!better ? '' : good ? ', better' : ', worse'}</span>
     </span>
   );
 }
@@ -30,141 +34,121 @@ export function ComparePage() {
   const a = params.get('a') ?? '';
   const b = params.get('b') ?? '';
 
-  // From a report's "Compare" button only b is known: default a to the previous take of the same deck.
+  // A report only knows itself: compare it with the take before, of the same deck when there is one.
   useEffect(() => {
-    if (a || !b || !done.length) return;
     const current = done.find(r => r.id === b);
-    const older = done.filter(r => r.id !== b && r.deck_id === current?.deck_id && +new Date(r.created_at) < +new Date(current!.created_at));
-    const pick = older[0] ?? done.find(r => r.id !== b);
+    if (a || !current) return;
+    const older = done.filter(r => r.id !== b && r.created_at < current.created_at);
+    const pick = older.find(r => r.deck_id === current.deck_id) ?? older[0] ?? done.find(r => r.id !== b);
     if (pick) setParams({ a: pick.id, b }, { replace: true });
   }, [a, b, done, setParams]);
 
   const cmp = useQuery({ queryKey: ['compare', a, b], queryFn: () => rehearsalsApi.compare(a, b), enabled: !!a && !!b && a !== b });
-  const choose = (key: 'a' | 'b') => (e: React.ChangeEvent<HTMLSelectElement>) => setParams({ a, b, [key]: e.target.value });
-  const select = 'rounded-xl border border-white/10 bg-neutral-900 px-3 py-2 text-sm';
+  const picker = (key: 'a' | 'b', label: string, value: string) => (
+    <label className="label min-w-0 flex-1 basis-60">
+      {label}
+      <select className="field" value={value} onChange={e => setParams({ a, b, [key]: e.target.value })}>
+        <option value="">Choose a take</option>
+        {done.map(r => (
+          <option key={r.id} value={r.id}>
+            {r.title} ({day(r.created_at)})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const cell = 'py-2 text-right tabular-nums';
 
   return (
-    <div className="h-full space-y-6 overflow-y-auto p-6">
-      <header>
-        <Link to="/history" className="text-xs text-neutral-500 hover:text-white">
-          ← History
-        </Link>
-        <h1 className="text-xl font-bold">Compare attempts</h1>
-      </header>
-      <div className="flex flex-wrap items-center gap-2">
-        <select className={select} value={a} onChange={choose('a')} aria-label="Attempt A">
-          <option value="">Choose attempt A</option>
-          {done.map(r => (
-            <option key={r.id} value={r.id}>
-              {r.title} · {new Date(r.created_at).toLocaleDateString()}
-            </option>
-          ))}
-        </select>
-        <span className="text-neutral-500">→</span>
-        <select className={select} value={b} onChange={choose('b')} aria-label="Attempt B">
-          <option value="">Choose attempt B</option>
-          {done.map(r => (
-            <option key={r.id} value={r.id}>
-              {r.title} · {new Date(r.created_at).toLocaleDateString()}
-            </option>
-          ))}
-        </select>
+    <div className="page">
+      <PageHeader title="Compare takes" hint="What you fixed, what is still there, and how the numbers moved." back={{ to: '/history', label: 'History' }} />
+      {list.data && done.length < 2 && <p className="card">You need two finished takes to compare. <Link to="/rehearse" className="link">Record another one</Link></p>}
+      <div className="card flex flex-wrap gap-4">
+        {picker('a', 'Then', a)}
+        {picker('b', 'Now', b)}
       </div>
-      {a && a === b && <p className="text-sm text-amber-300">Pick two different attempts.</p>}
-      {cmp.error && <p className="text-sm text-rose-400">{(cmp.error as Error).message}</p>}
-
+      {a && a === b && <p role="alert" className="text-rose-300">Those are the same take. Pick another one.</p>}
+      {cmp.error && <p role="alert" className="text-rose-300">{errorText(cmp.error)}</p>}
       {cmp.data && (
         <>
-          <section className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-2xl border border-white/10 bg-neutral-900/60 p-4">
-              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-neutral-400">Scores (higher is better)</h2>
-              <table className="w-full text-sm" data-testid="compare-scores">
-                <thead className="text-left text-xs text-neutral-500">
-                  <tr>
-                    <th className="py-1">Metric</th>
-                    <th className="text-right">A</th>
-                    <th className="text-right">B</th>
-                    <th className="text-right">Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cmp.data.scores.map(s => (
-                    <tr key={s.metric} className="border-t border-white/5">
-                      <td className="py-1.5">{SCORE_LABELS[s.metric] ?? s.metric}</td>
-                      <td className="text-right font-mono">{s.a == null ? '--' : Math.round(s.a)}</td>
-                      <td className="text-right font-mono">{s.b == null ? '--' : Math.round(s.b)}</td>
-                      <td className="text-right">
-                        <Delta value={s.delta} />
-                      </td>
+          <section className="grid gap-5 md:grid-cols-3" data-testid="compare-notes">
+            {GROUPS.map(g => {
+              const items = cmp.data.cues.filter(c => c.status === g.status);
+              return (
+                <div key={g.status} className="card">
+                  <h2 className={`mb-3 flex items-center gap-2 ${g.tone}`}>
+                    <g.icon className="h-5 w-5" aria-hidden /> {g.title}
+                    {items.length > 0 && `: ${items.length}`}
+                  </h2>
+                  <ul className="space-y-2 text-sm">
+                    {items.map(c => (
+                      <li key={c.id} className={g.status === 'resolved' ? 'text-neutral-400 line-through' : ''}>
+                        {c.message}
+                      </li>
+                    ))}
+                    {!items.length && <li className="text-neutral-400">{g.empty}</li>}
+                  </ul>
+                </div>
+              );
+            })}
+          </section>
+
+          <section className="grid items-start gap-5 lg:grid-cols-2">
+            {[
+              { title: 'Scores out of 100', rows: cmp.data.scores.map(s => ({ ...s, label: SCORE_LABELS[s.metric] ?? s.metric, unit: '', better: 'up' as const, round: true })) },
+              { title: 'Measurements', rows: cmp.data.facts.filter(f => f.a != null || f.b != null).map(f => ({ ...f, label: FACT_INFO[f.metric]?.label ?? f.metric, unit: FACT_INFO[f.metric]?.unit ?? '', better: FACT_INFO[f.metric]?.better ?? null, round: false })) },
+            ].map(t => (
+              <div key={t.title} className="card">
+                <table className="w-full text-sm">
+                  <caption className="mb-2 text-left text-base font-semibold">{t.title}</caption>
+                  <thead>
+                    <tr className="text-neutral-400">
+                      <th className="text-left font-medium">Measure</th>
+                      <th className="text-right font-medium">Then</th>
+                      <th className="text-right font-medium">Now</th>
+                      <th className="text-right font-medium">Change</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-neutral-900/60 p-4">
-              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-neutral-400">Measurements</h2>
-              <table className="w-full text-sm" data-testid="compare-facts">
-                <tbody>
-                  {cmp.data.facts.map(f => {
-                    const info = FACT_INFO[f.metric];
-                    return (
-                      <tr key={f.metric} className="border-t border-white/5 first:border-0">
-                        <td className="py-1.5">{info?.label ?? f.metric}</td>
-                        <td className="text-right font-mono">{f.a == null ? '--' : withUnit(f.a, info?.unit)}</td>
-                        <td className="text-right font-mono">{f.b == null ? '--' : withUnit(f.b, info?.unit)}</td>
-                        <td className="text-right">
-                          <Delta value={f.delta} better={info?.better ?? null} unit={info?.unit} />
+                  </thead>
+                  <tbody>
+                    {t.rows.map(row => (
+                      <tr key={row.metric} className="border-t border-white/10">
+                        <th scope="row" className="py-2 text-left font-medium">
+                          {row.label} {row.unit && <span className="text-sm text-neutral-400">{row.unit}</span>}
+                        </th>
+                        {[row.a, row.b].map((v, i) => (
+                          <td key={i} className={cell}>
+                            {v == null ? '–' : row.round ? Math.round(v) : v}
+                          </td>
+                        ))}
+                        <td className={cell}>
+                          <Change delta={row.delta != null && row.round ? Math.round(row.delta) : row.delta} better={row.better} />
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className="mt-2 text-[11px] text-neutral-500">Pace and length have a target band, so their change is shown without a better/worse colour.</p>
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-neutral-900/60 p-4" data-testid="compare-cues">
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-neutral-400">Coaching notes</h2>
-            <div className="grid gap-4 md:grid-cols-3">
-              {(['resolved', 'persisting', 'new'] as const).map(status => {
-                const items = cmp.data!.cues.filter(c => c.status === status);
-                const Icon = status === 'resolved' ? CheckCircle2 : status === 'persisting' ? RefreshCcw : PlusCircle;
-                const tone = status === 'resolved' ? 'text-emerald-300' : status === 'persisting' ? 'text-amber-300' : 'text-rose-300';
-                return (
-                  <div key={status}>
-                    <h3 className={`flex items-center gap-1 text-sm font-semibold capitalize ${tone}`}>
-                      <Icon className="h-4 w-4" /> {status} ({items.length})
-                    </h3>
-                    <ul className="mt-1 space-y-1 text-sm text-neutral-300">
-                      {items.map(c => (
-                        <li key={c.id}>{c.message}</li>
-                      ))}
-                      {!items.length && <li className="text-neutral-600">None</li>}
-                    </ul>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="grid gap-4 md:grid-cols-2">
-            {(['a', 'b'] as const).map(k => (
-              <div key={k} className="rounded-2xl border border-white/10 bg-neutral-900/60 p-4">
-                <h2 className="text-sm font-semibold">
-                  {k.toUpperCase()}:{' '}
-                  <Link to={`/report/${cmp.data![k].id}`} className="underline">
-                    {cmp.data![k].title}
-                  </Link>
-                </h2>
-                <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-neutral-300">
-                  {cmp.data!.priorities[k].map((p, i) => (
-                    <li key={i}>{p}</li>
-                  ))}
-                </ol>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             ))}
           </section>
+
+          {(cmp.data.priorities.a.length > 0 || cmp.data.priorities.b.length > 0) && (
+            <section className="grid gap-5 md:grid-cols-2">
+              {(['a', 'b'] as const).map(k => (
+                <div key={k} className="card">
+                  <h2 className="mb-2">{k === 'a' ? 'What you were told then' : 'What you are told now'}</h2>
+                  <ol className="list-decimal space-y-1 pl-5 text-sm">
+                    {cmp.data.priorities[k].map((p, i) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ol>
+                  {!cmp.data.priorities[k].length && <p className="hint">Not coached yet.</p>}
+                  <Link to={`/report/${cmp.data[k].id}`} className="link mt-3 inline-block text-sm">
+                    Read {cmp.data[k].title}
+                  </Link>
+                </div>
+              ))}
+            </section>
+          )}
         </>
       )}
     </div>

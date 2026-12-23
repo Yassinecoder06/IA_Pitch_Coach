@@ -29,7 +29,7 @@ def wpm(word_count: int, seconds: float) -> float:
 
 
 def pace(words: Sequence[dict], duration: float) -> Dict[str, Any]:
-    """Overall pace, articulation rate (excluding long pauses) and 15 s windows."""
+    """Overall pace from the first word to the last, articulation rate (excluding long pauses) and 15 s windows."""
     if not words:
         return {"wpm": 0.0, "articulation_wpm": 0.0, "windows": [], "variability": 0.0}
     span = max(duration, words[-1]["end"])
@@ -49,7 +49,7 @@ def pace(words: Sequence[dict], duration: float) -> Dict[str, Any]:
         t += WINDOW_STEP_S
     speaking_windows = [w["wpm"] for w in windows if w["wpm"] > 0]
     return {
-        "wpm": wpm(len(words), span),
+        "wpm": wpm(len(words), max(1.0, words[-1]["end"] - words[0]["start"])),
         "articulation_wpm": wpm(len(words), speaking_time),
         "windows": windows,
         "variability": round(statistics.pstdev(speaking_windows), 1) if len(speaking_windows) > 1 else 0.0,
@@ -127,23 +127,20 @@ def segment_stats(
     segment: dict,
     words: Sequence[dict],
     fillers: Sequence[dict],
-    timeline: Sequence[dict],
     budget_s: Optional[float],
 ) -> Dict[str, Any]:
     start, end = segment["start"], segment["end"]
     seg_words = words_in(words, start, end)
     seg_fillers = [f for f in fillers if start <= f["start"] < end]
-    samples = [s for s in timeline if start <= s.get("t", -1) < end]
-    gaze = [s["gaze"] for s in samples if s.get("gaze") is not None]
-    good = [s for s in samples if s.get("gazeState") is not None]
     duration = end - start
+    # Getting ready before the first word, and reaching for Stop after the last one, is not slow speech.
+    spoken = max(1.0, min(end, words[-1]["end"]) - max(start, words[0]["start"])) if words else duration
     return {
         "duration": round(duration, 1),
         "budget": budget_s,
         "words": len(seg_words),
-        "wpm": wpm(len(seg_words), duration),
+        "wpm": wpm(len(seg_words), spoken),
+        "spoken": round(spoken, 1),
         "fillers": len(seg_fillers),
-        "eye_contact_pct": round(100 * sum(1 for s in good if s["gazeState"] == "good") / len(good), 1) if good else None,
-        "gaze_avg": round(statistics.mean(gaze), 2) if gaze else None,
         "text": join_words(seg_words),
     }

@@ -11,7 +11,7 @@ export async function importDeckFile(file: File, onProgress: ImportProgress): Pr
   let pptxSlides: { title: string; text: string; notes: string }[] = [];
   let source: ArrayBuffer | string;
   if (isPptx) {
-    onProgress('Converting PowerPoint...');
+    onProgress('Converting PowerPoint…');
     const converted = await decksApi.convertPptx(file);
     pptxSlides = converted.slides;
     source = converted.pdf_url;
@@ -21,7 +21,7 @@ export async function importDeckFile(file: File, onProgress: ImportProgress): Pr
     throw new Error('Choose a PDF or PPTX file.');
   }
 
-  const pages = await renderPdf(source, (done, total) => onProgress(`Rendering page ${done} of ${total}...`));
+  const pages = await renderPdf(source, (done, total) => onProgress(`Rendering page ${done} of ${total}…`));
   if (!pages.length) throw new Error('That file has no pages.');
 
   const slides: Partial<SlideInput>[] = pages.map((p, i) => {
@@ -35,7 +35,7 @@ export async function importDeckFile(file: File, onProgress: ImportProgress): Pr
   });
   const deck = await decksApi.create(baseName(file.name), isPptx ? 'pptx' : 'pdf', slides);
   for (let i = 0; i < pages.length; i++) {
-    onProgress(`Uploading slide ${i + 1} of ${pages.length}...`);
+    onProgress(`Uploading slide ${i + 1} of ${pages.length}…`);
     await decksApi.uploadImage(deck.id, i, pages[i].image);
   }
   return decksApi.get(deck.id);

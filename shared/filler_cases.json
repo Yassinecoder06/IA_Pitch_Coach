@@ -11,5 +11,19 @@
   {"text": "It was like, wow. Umm we actually grew forty percent.", "expected": {"like": 1, "umm": 1, "actually": 1}},
   {"text": "Okay so the ask is one million.", "expected": {"okay so": 1}},
   {"text": "Things like pricing matter. We are literally sold out.", "expected": {"literally": 1}},
-  {"text": "Hmm. Er, erm, ah.", "expected": {"hmm": 1, "er": 1, "erm": 1, "ah": 1}}
+  {"text": "Hmm. Er, erm, ah.", "expected": {"hmm": 1, "er": 1, "erm": 1, "ah": 1}},
+  {"lang": "fr", "text": "Euh, en fait, notre produit est genre super rapide, tu vois ?", "expected": {"euh": 1, "en fait": 1, "genre": 1, "tu vois": 1}},
+  {"lang": "fr", "text": "Nous avons construit une plateforme d'optimisation de bases de données pour les entreprises.", "expected": {}},
+  {"lang": "fr", "text": "Ce genre de problème coûte cher. Tu vois le problème ?", "expected": {}},
+  {"lang": "fr", "text": "Du coup, on a levé deux millions. Bon, c'était difficile.", "expected": {"du coup": 1, "bon": 1}},
+  {"lang": "fr", "text": "Bon produit, bon marché, et on vend en gros aux distributeurs.", "expected": {}},
+  {"lang": "fr", "text": "C'était génial, quoi. C'est quoi votre marge ?", "expected": {"quoi": 1}},
+  {"lang": "fr", "text": "Alors, euh, voilà notre solution. On économise 30 %, voilà.", "expected": {"alors": 1, "euh": 1, "voilà": 1}},
+  {"lang": "fr", "text": "Alors nous avons trois clients payants.", "expected": {}},
+  {"lang": "fr", "text": "Vous savez que 40 % des commerçants perdent de l'argent ? Vous savez, c'est énorme.", "expected": {"vous savez": 1}},
+  {"lang": "fr", "text": "Hum. Je veux dire, les marges sont, genre, très bonnes, hein.", "expected": {"hum": 1, "je veux dire": 1, "genre": 1, "hein": 1}},
+  {"lang": "fr", "text": "Si vous voulez investir, notre levée est de un million.", "expected": {}},
+  {"lang": "fr", "text": "Le marché est, si vous voulez, encore très fragmenté. En gros, personne ne domine.", "expected": {"si vous voulez": 1, "en gros": 1}},
+  {"lang": "fr", "text": "Franchement, c'est le meilleur moment. Donc, euh, on y va.", "expected": {"franchement": 1, "donc": 1, "euh": 1}},
+  {"lang": "fr", "text": "Donc nous visons les PME françaises.", "expected": {}}
 ]

@@ -4,20 +4,19 @@ import json
 import sqlite3
 from pathlib import Path
 
-from sqlalchemy import select
-
+from backend.auth.owner import hash_secret
 from backend.db import DEFAULT_PROFILE_ID, database
-from backend.db.models import AiProvider, AiSettings, CoachSession, Message, Owner, Profile
-from tests.conftest import run
+from backend.db.models import Profile
+from tests.conftest import run, set_up
 
 LEGACY_SCHEMA = (Path(__file__).parent / "fixtures" / "legacy_v3_schema.sql").read_text()
 
 
-def _legacy_db(path: Path) -> None:
+def _legacy_db(path: Path, passphrase_hash: str = "scrypt$hash") -> None:
     conn = sqlite3.connect(path)
     conn.executescript(LEGACY_SCHEMA)
     uid = DEFAULT_PROFILE_ID
-    conn.execute("INSERT INTO app_owner (id, passphrase_hash, session_salt) VALUES (1, 'scrypt$hash', 'salt')")
+    conn.execute("INSERT INTO app_owner (id, passphrase_hash, session_salt) VALUES (1, ?, 'salt')", (passphrase_hash,))
     conn.execute(
         "INSERT INTO sessions (id, user_id, title, current_mode, created_at, updated_at) VALUES (?,?,?,?,?,?)",
         ("s1", uid, "Seed pitch", "investor_qa", "2026-06-01T10:00:00+00:00", "2026-06-01T10:05:00.123456+00:00"),
@@ -49,41 +48,33 @@ def test_upgrade_from_legacy_v3(tmp_path):
     database.upgrade_sync()
     database.upgrade_sync()  # idempotent
 
-    async def check():
+    async def profile():
         async with database.session() as s:
-            assert (await s.get(Owner, 1)).passphrase_hash == "scrypt$hash"
-            assert [p.id for p in (await s.execute(select(Profile))).scalars()] == [DEFAULT_PROFILE_ID]
+            return await s.get(Profile, DEFAULT_PROFILE_ID)
+    p = run(profile())
+    assert p.passphrase_hash == "scrypt$hash" and p.keep_recordings is True
 
-            session = await s.get(CoachSession, "s1")
-            assert session.profile_id == DEFAULT_PROFILE_ID
-            assert session.current_mode == "investor_qa"
-            assert session.updated_at.microsecond == 123456 and session.updated_at.tzinfo is not None
-
-            msg = await s.get(Message, "m1")
-            assert msg.scores_json == {"overall": 71}
-
-            provider = await s.get(AiProvider, "p1")
-            assert provider.models_json[0]["id"] == "gemini-2.5-flash" and provider.key_hint == "...1234"
-
-            prefs = await s.get(AiSettings, 1)
-            assert prefs.chat_models_json == ["p1:gemini-2.5-flash"]
-            assert prefs.fallback_models_json == ["builtin:default"]
-            assert prefs.task_models_json == {}
-    run(check())
-
-    tables = {r[0] for r in sqlite3.connect(path).execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    db = sqlite3.connect(path)
+    # Data of the retired local version is kept, even though nothing reads it any more.
+    assert db.execute("SELECT passphrase_hash FROM app_owner").fetchone() == ("scrypt$hash",)
+    assert db.execute("SELECT current_mode, profile_id FROM sessions").fetchone() == ("investor_qa", DEFAULT_PROFILE_ID)
+    assert json.loads(db.execute("SELECT scores_json FROM messages").fetchone()[0]) == {"overall": 71}
+    assert db.execute("SELECT key_hint FROM ai_providers").fetchone() == ("...1234",)
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "speech_metrics" not in tables and "ai_preferences" not in tables
-    assert {"profiles", "decks", "slides", "rehearsals", "goals", "game_runs"} <= tables
+    assert {"profiles", "decks", "slides", "rehearsals", "goals", "game_runs", "oauth_clients", "oauth_grants"} <= tables
 
 
-def test_messages_cascade_with_session(owner_client):
-    sid = owner_client.post("/api/sessions", json={"title": "x"}).json()["id"]
+def test_the_old_passphrase_still_unlocks(tmp_path, client):
+    path = tmp_path / "legacy.db"
+    _legacy_db(path, hash_secret("my old one"))  # shorter than a new one may be
+    database.configure(f"sqlite:///{path}")
+    database.upgrade_sync()
+    assert client.get("/api/auth/me").json() == {"configured": True, "account": None}
+    res = client.post("/api/auth/unlock", json={"passphrase": "my old one"})
+    assert res.status_code == 200 and res.json()["account"]["id"] == DEFAULT_PROFILE_ID
 
-    async def add_and_delete():
-        async with database.session() as s:
-            s.add(Message(session_id=sid, role="user", content="hi"))
-        async with database.session() as s:
-            await s.delete(await s.get(CoachSession, sid))
-        async with database.session() as s:
-            return (await s.execute(select(Message))).scalars().all()
-    assert run(add_and_delete()) == []
+
+def test_setup_takes_over_the_profile_of_an_unclaimed_install(client):
+    """A new database already holds the default profile; no second one appears."""
+    assert set_up(client)["id"] == DEFAULT_PROFILE_ID

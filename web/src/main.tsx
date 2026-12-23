@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import App from '@/app/App';
 import { queryClient } from '@/lib/queryClient';
+import '@fontsource-variable/plus-jakarta-sans';
 import './index.css';
 import './stores/theme';
 

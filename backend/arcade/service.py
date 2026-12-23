@@ -12,17 +12,14 @@ from backend.db import database
 from backend.db.models import GameRun, Rehearsal
 
 GAMES = {
-    "filler_ninja": {"title": "Filler Ninja", "metric": "fillers", "needs": ["mic"]},
-    "pitch_surfer": {"title": "Pitch Surfer", "metric": "vocal_variety", "needs": ["mic"]},
-    "eye_lock": {"title": "Eye Lock", "metric": "eye_contact", "needs": ["camera"]},
-    "statue": {"title": "Stage Presence", "metric": "composure", "needs": ["camera"]},
-    "pace_racer": {"title": "Pace Racer", "metric": "pace", "needs": ["mic"]},
-    "pause_power": {"title": "Pause Power", "metric": "pauses", "needs": ["mic"]},
+    "pitch_surfer": {"title": "Pitch Surfer", "metric": "vocal_variety"},
+    "pause_power": {"title": "Pause Power", "metric": "pauses"},
 }
 DIFFICULTIES = ("easy", "medium", "hard")
 # Metrics that point at the same skill as a game.
-RELATED = {"energy": "pitch_surfer", "posture": "statue", "timing": "pace_racer"}
-DEFAULT_QUEUE = ["filler_ninja", "eye_lock", "pitch_surfer"]
+RELATED = {"energy": "pitch_surfer", "fillers": "pause_power", "pace": "pause_power"}
+STRONG = 75  # a skill averaging this much needs no drill
+DEFAULT_QUEUE = ["pause_power", "pitch_surfer"]
 
 
 class ArcadeService:
@@ -47,7 +44,8 @@ class ArcadeService:
                 select(GameRun).where(GameRun.profile_id == profile_id).order_by(GameRun.created_at.desc()).limit(500)
             )).scalars().all()
             rehearsals = (await s.execute(
-                select(Rehearsal.scores_json).where(Rehearsal.profile_id == profile_id, Rehearsal.status == "done")
+                select(Rehearsal.scores_json).where(Rehearsal.profile_id == profile_id, Rehearsal.status == "done",
+                                                    Rehearsal.hot_seat_id.is_(None))
                 .order_by(Rehearsal.created_at.desc()).limit(3)
             )).scalars().all()
 
@@ -71,7 +69,7 @@ class ArcadeService:
 
         return {
             "games": [{"id": g, **info, "bests": bests.get(g, {})} for g, info in GAMES.items()],
-            "recent": [r.to_dict() for r in runs[:10]],
+            "recent": [r.to_dict() for r in runs if r.game in GAMES][:10],
             "streak_days": streak,
             "played_today": bool(days) and days[0] == date.today(),
             "queue": self.queue([r for r in rehearsals if r]),
@@ -87,16 +85,18 @@ class ArcadeService:
                 averages[metric] = mean(values)
         picked: List[Dict[str, Any]] = []
         for metric, avg in sorted(averages.items(), key=lambda kv: kv[1]):
+            if avg >= STRONG:
+                break
             game = RELATED.get(metric) or next(g for g, i in GAMES.items() if i["metric"] == metric)
             if game not in (p["game"] for p in picked):
-                picked.append({"game": game, "reason": f"{metric.replace('_', ' ')} averaged {avg:.0f}/100 in your last rehearsals"})
+                picked.append({"game": game, "reason": f"your {metric.replace('_', ' ')} score averaged {avg:.0f} out of 100 in your last takes"})
             if len(picked) == size:
                 return picked
         for game in DEFAULT_QUEUE:
             if len(picked) == size:
                 break
             if game not in (p["game"] for p in picked):
-                picked.append({"game": game, "reason": "a core skill for every pitch"})
+                picked.append({"game": game, "reason": None})
         return picked
 
 

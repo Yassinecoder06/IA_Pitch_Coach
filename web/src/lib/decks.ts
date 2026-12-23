@@ -25,14 +25,13 @@ export interface DeckCritique {
   missing_sections: string[];
   slides: SlideCritique[];
   density: { slide_number: number; words: number; bullets: number; dense: boolean }[];
-  model?: string;
+  source?: string;
 }
 
 export interface Deck {
   id: string;
   title: string;
   source: 'outline' | 'pdf' | 'pptx' | 'ai';
-  brief: Record<string, unknown> | null;
   critique: DeckCritique | null;
   created_at: string;
   updated_at: string;
@@ -42,15 +41,6 @@ export interface Deck {
 
 export type DeckSummary = Omit<Deck, 'slides'>;
 
-export interface DeckBrief {
-  company: string;
-  one_liner: string;
-  audience: string;
-  stage: string;
-  minutes: number;
-  details: string;
-}
-
 const json = (body: unknown) => ({ body: JSON.stringify(body) });
 
 export const decksApi = {
@@ -58,12 +48,10 @@ export const decksApi = {
   get: (id: string) => request<Deck>(`/decks/${id}`),
   create: (title: string, source: Deck['source'], slides: Partial<SlideInput>[]) =>
     request<Deck>('/decks', { method: 'POST', ...json({ title, source, slides }) }),
-  generate: (brief: DeckBrief) => request<Deck>('/decks/generate', { method: 'POST', ...json(brief) }),
   rename: (id: string, title: string) => request<Deck>(`/decks/${id}`, { method: 'PATCH', ...json({ title }) }),
   replaceSlides: (id: string, slides: Partial<SlideInput>[]) =>
     request<Deck>(`/decks/${id}/slides`, { method: 'PUT', ...json({ slides }) }),
   remove: (id: string) => request<{ ok: boolean }>(`/decks/${id}`, { method: 'DELETE' }),
-  critique: (id: string) => request<DeckCritique>(`/decks/${id}/critique`, { method: 'POST' }),
   uploadImage: (id: string, idx: number, blob: Blob) =>
     request<{ ok: boolean }>(`/decks/${id}/slides/${idx}/image`, {
       method: 'PUT',

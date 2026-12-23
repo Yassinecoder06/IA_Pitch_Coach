@@ -1,36 +1,71 @@
-"""Rehearsals: create before recording, then list, read the report, replay audio, re-analyse, Q&A."""
+"""Takes: upload a recording, read its report, replay it, compare two, and set goals."""
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Literal, Optional, TypeVar
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
-from backend.api.deps import get_auth, get_profile_id
-from backend.auth.owner import AuthContext
+from backend.api.deps import get_account, get_profile_id
+from backend.db.models import Profile
 from backend.rehearsals import privacy
 from backend.rehearsals.compare import compare
 from backend.rehearsals.goals import GOAL_METRICS, OPS, goal_service
 from backend.rehearsals.service import rehearsal_service
-from backend.storage.session_repository import session_repository
+from backend.voice.audio import BadAudio
 
 router = APIRouter(prefix="/api/rehearsals", tags=["rehearsals"])
 
 
-class RehearsalCreate(BaseModel):
-    title: str = Field(default="Rehearsal", min_length=1, max_length=200)
+MAX_UPLOAD_BYTES = 60 * 1024 * 1024
+Info = TypeVar("Info", bound=BaseModel)
+
+
+class SlideEvent(BaseModel):
+    index: int = Field(ge=0, le=500)
+    t: float = Field(ge=0)
+
+
+class TakeInfo(BaseModel):
+    title: str = Field(default="Take", min_length=1, max_length=200)
     deck_id: Optional[str] = None
     target_seconds: Optional[int] = Field(default=None, ge=10, le=3600)
+    language: Optional[Literal["en", "fr", "auto"]] = None  # None: the choice in Settings
+    slide_events: List[SlideEvent] = Field(default_factory=list, max_length=2000)
 
 
-@router.post("")
-async def create_rehearsal(payload: RehearsalCreate, profile_id: str = Depends(get_profile_id)):
+def parse_info(model: type[Info], info: str) -> Info:
     try:
-        return await rehearsal_service.create(profile_id, payload.title.strip(), payload.deck_id, payload.target_seconds)
-    except ValueError as e:
+        return model.model_validate_json(info)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=e.errors(include_url=False, include_context=False, include_input=False)) from e
+
+
+async def read_recording(audio: UploadFile) -> bytes:
+    data = await audio.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="The recording is too large (60 MB max).")
+    return data
+
+
+@router.post("", status_code=202)
+async def submit_take(
+    audio: UploadFile = File(...), info: str = Form(max_length=2_000_000), account: Profile = Depends(get_account),
+):
+    """A finished recording, with its slide changes as JSON in `info`."""
+    take = parse_info(TakeInfo, info)
+    data = await read_recording(audio)
+    try:
+        return await rehearsal_service.submit(
+            account, take.title.strip() or "Take", data, take.deck_id, take.target_seconds,
+            [e.model_dump() for e in take.slide_events], take.language or account.language,
+        )
+    except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except BadAudio as e:
+        raise HTTPException(status_code=415, detail=str(e)) from e
 
 
 @router.get("")
@@ -43,11 +78,6 @@ class GoalCreate(BaseModel):
     op: str = "gte"
     target: float
     target_max: Optional[float] = None
-
-
-class PrivacyPayload(BaseModel):
-    keep_recordings: bool = True
-    recording_retention_days: Optional[int] = Field(default=None, ge=1, le=3650)
 
 
 # Static paths are declared before "/{rehearsal_id}" so they are not captured by it.
@@ -82,16 +112,6 @@ async def delete_goal(goal_id: str, profile_id: str = Depends(get_profile_id)):
     return {"ok": True}
 
 
-@router.get("/privacy")
-async def get_privacy(ctx: AuthContext = Depends(get_auth)):
-    return await privacy.get_settings()
-
-
-@router.put("/privacy")
-async def save_privacy(payload: PrivacyPayload, ctx: AuthContext = Depends(get_auth)):
-    return await privacy.save_settings(payload.keep_recordings, payload.recording_retention_days)
-
-
 @router.get("/{rehearsal_id}")
 async def get_rehearsal(rehearsal_id: str, profile_id: str = Depends(get_profile_id)):
     r = await rehearsal_service.get(rehearsal_id, profile_id)
@@ -112,7 +132,7 @@ async def rehearsal_audio(rehearsal_id: str, profile_id: str = Depends(get_profi
     path = await rehearsal_service.audio_path(rehearsal_id, profile_id)
     if not path or not path.exists():
         raise HTTPException(status_code=404, detail="No recording kept for this rehearsal")
-    media = "audio/ogg" if path.suffix == ".ogg" else "audio/wav"
+    media = {".m4a": "audio/mp4", ".ogg": "audio/ogg"}.get(path.suffix, "audio/wav")
     return FileResponse(path, media_type=media)
 
 
@@ -124,21 +144,8 @@ async def delete_rehearsal_audio(rehearsal_id: str, profile_id: str = Depends(ge
     return {"ok": True}
 
 
-@router.post("/{rehearsal_id}/reanalyse")
-async def reanalyse(rehearsal_id: str, profile_id: str = Depends(get_profile_id)):
-    r = await rehearsal_service.reanalyse(rehearsal_id, profile_id)
-    if not r:
-        raise HTTPException(status_code=409, detail="Rehearsal not found or still processing")
-    return r
-
-
-@router.post("/{rehearsal_id}/qa")
-async def start_qa(rehearsal_id: str, profile_id: str = Depends(get_profile_id)):
-    """Opens an investor Q&A coaching session that targets this rehearsal's weak points."""
-    ctx = await rehearsal_service.qa_context(rehearsal_id, profile_id)
-    if not ctx:
-        raise HTTPException(status_code=409, detail="The rehearsal report is not ready yet")
-    session = await session_repository.create_session(
-        profile_id, title=ctx["title"], mode="investor_qa", context_md=ctx["context_md"]
-    )
-    return {"session_id": session["id"]}
+@router.post("/{rehearsal_id}/retry", status_code=202)
+async def retry(rehearsal_id: str, profile_id: str = Depends(get_profile_id)):
+    if not await rehearsal_service.retry(rehearsal_id, profile_id):
+        raise HTTPException(status_code=409, detail="Only a failed take with a saved recording can be tried again.")
+    return {"ok": True}

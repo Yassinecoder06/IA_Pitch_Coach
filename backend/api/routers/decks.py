@@ -1,5 +1,5 @@
 """
-Decks: list, create (outline / PDF pages / PPTX import / AI generation), edit, critique, export.
+Decks: list, create (outline / PDF pages / PPTX import), edit, export. Chat assistants write decks through MCP.
 
 PDF and PPTX are rendered to images in the browser with pdf.js; the server only converts
 PPTX to PDF (LibreOffice) and stores the page images and text it receives.
@@ -18,13 +18,13 @@ from pydantic import BaseModel, Field
 
 from backend.api.deps import get_profile_id
 from backend.config.settings import settings
-from backend.decks import generator, pptx_tools
+from backend.decks import pptx_tools
 from backend.decks.repository import MAX_IMAGE_BYTES, deck_repository
-from backend.decks.schemas import DeckBrief, SlideIn
+from backend.decks.schemas import SlideIn
 
 router = APIRouter(prefix="/api/decks", tags=["decks"])
 
-SOURCES = ("outline", "pdf", "pptx", "ai")
+SOURCES = ("outline", "pdf", "pptx")
 CONVERTED_TTL_S = 15 * 60
 _converted: Dict[str, Tuple[str, Path, float]] = {}  # token -> (profile_id, pdf path, expiry)
 
@@ -59,18 +59,6 @@ async def create_deck(payload: DeckCreate, profile_id: str = Depends(get_profile
     return await deck_repository.create(profile_id, payload.title.strip(), payload.source, payload.slides)
 
 
-@router.post("/generate")
-async def generate_deck(brief: DeckBrief, profile_id: str = Depends(get_profile_id)):
-    try:
-        result = await generator.generate_deck(brief)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Deck generation failed: {e}") from e
-    deck = await deck_repository.create(
-        profile_id, result["title"], "ai", result["slides"], brief={**brief.model_dump(), "model": result["model"]}
-    )
-    return deck
-
-
 @router.post("/convert-pptx")
 async def convert_pptx(file: UploadFile = File(...), profile_id: str = Depends(get_profile_id)):
     """Converts a PPTX to PDF for in-browser rendering; returns its slide titles and speaker notes."""
@@ -97,6 +85,9 @@ async def convert_pptx(file: UploadFile = File(...), profile_id: str = Depends(g
             _converted.pop(token, None)
     folder = Path(settings.data_dir) / "tmp"
     folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("*.pdf"):  # left by a server that stopped before it cleaned up
+        if old.stat().st_mtime < now - CONVERTED_TTL_S:
+            old.unlink(missing_ok=True)
     token = secrets.token_urlsafe(16)
     path = folder / f"{token}.pdf"
     path.write_bytes(pdf)
@@ -165,21 +156,6 @@ async def slide_image(deck_id: str, idx: int, profile_id: str = Depends(get_prof
     if not path or not path.exists():
         raise HTTPException(status_code=404, detail="No image for this slide")
     return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
-
-
-@router.post("/{deck_id}/critique")
-async def critique(deck_id: str, profile_id: str = Depends(get_profile_id)):
-    deck = await deck_repository.get(deck_id, profile_id)
-    if not deck:
-        raise _not_found()
-    if not deck["slides"]:
-        raise HTTPException(status_code=400, detail="Add slides before asking for a critique.")
-    try:
-        result = await generator.critique_deck(deck)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Critique failed: {e}") from e
-    await deck_repository.set_critique(deck_id, profile_id, result)
-    return result
 
 
 @router.get("/{deck_id}/export.pptx")

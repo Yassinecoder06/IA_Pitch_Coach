@@ -1,36 +1,27 @@
 """
-Owner authentication adapted from Muse.
-
-One owner unlocks the install with a passphrase (claimed on first run with a
-one-time setup code). The signed session token then optionally carries the
-local profile that is currently active.
+One owner per install. The first visitor who has the setup code from the server log picks the passphrase;
+the same code, renewed at every start and after every use, resets a forgotten one.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import secrets
 import time
-from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
+
+from sqlalchemy import delete, select
 
 from backend.config.settings import settings
 from backend.db import database
-from backend.db.models import Owner
-from backend.db.types import utcnow
+from backend.db.models import OAuthGrant, Profile
 
 SESSION_COOKIE = "pitch_coach_session"
 SESSION_TTL_SECONDS = 60 * 60 * 24 * 30  # 30 days
-NO_PROFILE = "-"
-
-
-@dataclass(frozen=True)
-class AuthContext:
-    """A verified session: the instance is unlocked, and maybe a profile is active."""
-
-    profile_id: Optional[str]
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # without I, O, 0 and 1
 
 
 def hash_secret(secret: str, n: int = 32768) -> str:
@@ -41,120 +32,114 @@ def hash_secret(secret: str, n: int = 32768) -> str:
 
 
 def verify_secret(secret: str, stored: Optional[str]) -> bool:
-    if not stored:
-        return False
-    parts = stored.split("$")
+    parts = (stored or "").split("$")
     if len(parts) != 6 or parts[0] != "scrypt":
         return False
     salt = base64.urlsafe_b64decode(parts[4])
     expected = base64.urlsafe_b64decode(parts[5])
     actual = hashlib.scrypt(
-        secret.encode("utf-8"),
-        salt=salt,
-        n=int(parts[1]),
-        r=int(parts[2]),
-        p=int(parts[3]),
-        maxmem=64 * 1024 * 1024,
-        dklen=len(expected),
+        secret.encode("utf-8"), salt=salt, n=int(parts[1]), r=int(parts[2]), p=int(parts[3]),
+        maxmem=64 * 1024 * 1024, dklen=len(expected),
     )
     return hmac.compare_digest(actual, expected)
 
 
-class OwnerService:
-    def __init__(self):
-        self._setup_code: Optional[str] = None
-        self._session_salt: Optional[str] = None  # cached; rotated on passphrase change
+# --- Setup code ---
 
-    def _generate_setup_code(self) -> str:
-        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        part1 = "".join(secrets.choice(alphabet) for _ in range(4))
-        part2 = "".join(secrets.choice(alphabet) for _ in range(4))
-        return f"{part1}-{part2}"
-
-    def get_or_create_setup_code(self) -> str:
-        if not self._setup_code:
-            self._setup_code = self._generate_setup_code()
-        return self._setup_code
-
-    def reset_cache(self) -> None:
-        self._setup_code = None
-        self._session_salt = None
-
-    async def is_configured(self) -> bool:
-        async with database.session() as s:
-            return await s.get(Owner, 1) is not None
-
-    async def setup(self, passphrase: str, setup_code: str) -> bool:
-        """Initialize owner passphrase on first run using the setup code."""
-        if await self.is_configured():
-            raise ValueError("Pitch Coach is already configured.")
-
-        expected_code = self.get_or_create_setup_code().replace("-", "").upper()
-        provided_code = setup_code.replace("-", "").strip().upper()
-        if not hmac.compare_digest(expected_code, provided_code):
-            raise ValueError("Invalid setup code.")
-
-        session_salt = secrets.token_urlsafe(32)
-        async with database.session() as s:
-            s.add(Owner(id=1, passphrase_hash=hash_secret(passphrase), session_salt=session_salt))
-        self._session_salt = session_salt
-        self._setup_code = None
-        return True
-
-    async def verify_passphrase(self, passphrase: str) -> bool:
-        async with database.session() as s:
-            owner = await s.get(Owner, 1)
-            return bool(owner) and verify_secret(passphrase, owner.passphrase_hash)
-
-    async def change_passphrase(self, current: str, new: str) -> bool:
-        """Replaces the passphrase and rotates the session salt, signing out every other browser."""
-        async with database.session() as s:
-            owner = await s.get(Owner, 1)
-            if not owner or not verify_secret(current, owner.passphrase_hash):
-                return False
-            owner.passphrase_hash = hash_secret(new)
-            owner.session_salt = secrets.token_urlsafe(32)
-            owner.updated_at = utcnow()
-            self._session_salt = owner.session_salt
-        return True
-
-    async def _get_signing_key(self) -> Optional[bytes]:
-        if self._session_salt is None:
-            async with database.session() as s:
-                owner = await s.get(Owner, 1)
-                if not owner:
-                    return None
-                self._session_salt = owner.session_salt
-        return hashlib.sha256(f"{settings.secret_key}:{self._session_salt}".encode("utf-8")).digest()
-
-    async def create_session_token(self, profile_id: Optional[str] = None) -> str:
-        key = await self._get_signing_key()
-        if key is None:
-            raise ValueError("Pitch Coach is not configured.")
-        exp = int(time.time()) + SESSION_TTL_SECONDS
-        payload_b64 = base64.urlsafe_b64encode(f"{profile_id or NO_PROFILE}:{exp}".encode("utf-8")).decode("utf-8")
-        sig = hmac.new(key, payload_b64.encode("utf-8"), hashlib.sha256).hexdigest()
-        return f"{payload_b64}.{sig}"
-
-    async def verify_session_token(self, token: Optional[str]) -> Optional[AuthContext]:
-        """Returns the session's AuthContext, or None if the token is missing, forged or expired."""
-        if not token or token.count(".") != 1:
-            return None
-        key = await self._get_signing_key()
-        if key is None:
-            return None
-
-        payload_b64, sig = token.split(".")
-        expected_sig = hmac.new(key, payload_b64.encode("utf-8"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig, expected_sig):
-            return None
-        try:
-            profile_id, exp_str = base64.urlsafe_b64decode(payload_b64).decode("utf-8").rsplit(":", 1)
-            if int(exp_str) < int(time.time()):
-                return None
-        except Exception:
-            return None
-        return AuthContext(profile_id=None if profile_id == NO_PROFILE else profile_id)
+_code: Optional[str] = None
 
 
-owner_service = OwnerService()
+def setup_code() -> str:
+    global _code
+    if _code is None:
+        half = ["".join(secrets.choice(CODE_ALPHABET) for _ in range(4)) for _ in range(2)]
+        _code = "-".join(half)
+    return _code
+
+
+def print_setup_code(configured: bool) -> None:
+    purpose = "Only needed if you forget your passphrase." if configured else "Enter it in the browser to choose your passphrase."
+    line = "=" * 60
+    print(f"\n{line}\n  Pitch Coach setup code: {setup_code()}\n  {purpose}\n{line}\n", flush=True)
+
+
+def _use_code(given: str) -> bool:
+    global _code
+    typed = "".join(c for c in given.upper() if c.isalnum())
+    if not hmac.compare_digest(typed.encode(), setup_code().replace("-", "").encode()):
+        return False
+    _code = None  # works once
+    return True
+
+
+# --- The owner ---
+
+async def get_owner() -> Optional[Profile]:
+    async with database.session() as s:
+        return (await s.execute(select(Profile).where(Profile.passphrase_hash.is_not(None)).limit(1))).scalar_one_or_none()
+
+
+async def set_passphrase(passphrase: str) -> Profile:
+    """Sets the first passphrase or replaces it. Signs out every browser and disconnects every chat app, in case the old one leaked."""
+    passphrase_hash = await asyncio.to_thread(hash_secret, passphrase)
+    async with database.session() as s:
+        # Without an owner, take over the profile last used in the old local version, with its decks and takes.
+        owner = (await s.execute(select(Profile).order_by(
+            Profile.passphrase_hash.is_(None), Profile.last_used_at.desc().nulls_last(), Profile.created_at).limit(1))).scalar_one_or_none()
+        if owner is None:
+            owner = Profile(name="Owner")
+            s.add(owner)
+        owner.passphrase_hash = passphrase_hash
+        await s.flush()
+        await s.execute(delete(OAuthGrant).where(OAuthGrant.profile_id == owner.id))
+        return owner
+
+
+async def claim(code: str, passphrase: str) -> Optional[Profile]:
+    """None when the code is wrong."""
+    if not _use_code(code):
+        return None
+    owner = await set_passphrase(passphrase)
+    print_setup_code(configured=True)
+    return owner
+
+
+async def check_passphrase(passphrase: str) -> Optional[Profile]:
+    owner = await get_owner()
+    ok = owner and await asyncio.to_thread(verify_secret, passphrase, owner.passphrase_hash)
+    return owner if ok else None
+
+
+async def update_owner(owner_id: str, **fields: Any) -> Profile:
+    async with database.session() as s:
+        p = await s.get(Profile, owner_id)
+        for k, v in fields.items():
+            setattr(p, k, v)
+        await s.flush()
+        return p
+
+
+# --- Session cookie ---
+
+def _sign(payload: str, passphrase_hash: str) -> str:
+    # Keyed on the passphrase hash too, so changing the passphrase signs out every other browser.
+    key = hashlib.sha256(f"{settings.secret_key}:{passphrase_hash}".encode()).digest()
+    return hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
+
+
+def create_session_token(profile: Profile) -> str:
+    payload = f"{profile.id}:{int(time.time()) + SESSION_TTL_SECONDS}"
+    return f"{payload}:{_sign(payload, profile.passphrase_hash or '')}"
+
+
+async def verify_session_token(token: Optional[str]) -> Optional[Profile]:
+    """The owner, or None if the token is missing, forged or expired."""
+    parts = (token or "").split(":")
+    if len(parts) != 3 or not parts[1].isdigit() or int(parts[1]) < time.time():
+        return None
+    async with database.session() as s:
+        profile = await s.get(Profile, parts[0])
+    if not profile or not profile.passphrase_hash:
+        return None
+    expected = _sign(f"{parts[0]}:{parts[1]}", profile.passphrase_hash)
+    return profile if hmac.compare_digest(expected.encode(), parts[2].encode()) else None

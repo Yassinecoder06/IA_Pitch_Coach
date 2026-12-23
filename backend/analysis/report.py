@@ -1,4 +1,4 @@
-"""Turns one recorded take into the full delivery analysis (everything except the LLM judge)."""
+"""Turns one recorded take into the full delivery analysis (everything except the coach's feedback)."""
 
 from __future__ import annotations
 
@@ -18,16 +18,16 @@ def analyse_take(
     duration: float,
     slide_events: Sequence[dict],
     slides: Sequence[dict],
-    sensors: Dict[str, Any],
     target_seconds: Optional[float],
+    lang: str = "en",
 ) -> Dict[str, Any]:
     """
-    words: Whisper words [{w, start, end, prob}] with take-relative times
+    words: [{w, start, end, prob}] with take-relative times
     slides: deck slides [{idx, title, notes, text, time_budget_sec}] (may be empty)
-    sensors: browser summary (eye contact, posture, timeline...); may be empty
+    lang: language of the pitch ("en" or "fr"): picks filler and word-choice rules and the cue wording
     """
     words = list(words)
-    fillers = find_fillers_in_words(words)
+    fillers = find_fillers_in_words(words, lang)
     minutes = max(duration / 60, 1 / 60)
 
     if wav:
@@ -46,7 +46,7 @@ def analyse_take(
     for seg in timing.slide_segments(slide_events, duration):
         slide = by_slide.get(seg["slide_idx"], {})
         budget = slide.get("time_budget_sec") or deck_budget
-        seg["stats"] = timing.segment_stats(seg, words, fillers, sensors.get("timeline") or [], budget)
+        seg["stats"] = timing.segment_stats(seg, words, fillers, budget)
         seg["title"] = slide.get("title")
         segments.append(seg)
 
@@ -64,14 +64,16 @@ def analyse_take(
         },
         "prosody": pro,
         "upspeak": prosody.upspeak(words, f0) if len(f0) else {"sentences_checked": 0, "rising": 0, "share": 0.0, "items": []},
-        "language": language.analyse_language(words),
+        "language": language.analyse_language(words, lang),
         "clarity": pronunciation.clarity(words, [
             "\n".join([s.get("title") or "", *(s.get("bullets") or [])]) for s in slides
         ]),
         "segments": segments,
+        "free_talk": not slides,
         "target_seconds": target_seconds,
+        "lang": lang,
     }
-    analysis["scores"] = scores.compute_scores(analysis, sensors, target_seconds)
+    analysis["scores"] = scores.compute_scores(analysis, target_seconds)
     analysis["delivery_score"] = scores.delivery_score(analysis["scores"])
-    analysis["cues"] = cue_mod.generate_cues(analysis, sensors, {s["idx"]: s.get("title") or "" for s in slides})
+    analysis["cues"] = cue_mod.generate_cues(analysis, lang)
     return analysis

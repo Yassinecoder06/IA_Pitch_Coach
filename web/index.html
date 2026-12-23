@@ -6,18 +6,17 @@
       (function () {
         var c = 'dark';
         try { c = localStorage.getItem('pitch-coach-theme') || 'dark'; } catch (e) {}
-        if (c === 'system') c = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        document.documentElement.dataset.theme = c === 'light' ? 'light' : 'dark';
+        if (c === 'system') c = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = c;
       })();
     </script>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Pitch Coach — Local Rehearsal Studio</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Rehearse your pitch, see what to fix, and be coached by Claude, ChatGPT or Gemini." />
+    <title>AI Pitch Coach</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
-  <body class="antialiased selection:bg-purple-500/30 selection:text-purple-200">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

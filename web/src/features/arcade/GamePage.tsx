@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Play, RotateCcw, Trophy } from 'lucide-react';
+import { PageHeader } from '@/components/PageHeader';
+import { Choices } from '@/components/ui/Choices';
 import { arcadeApi } from '@/lib/arcade';
-import { liveWpm, useSensors } from '@/stores/sensors';
-import { CameraView } from '@/features/rehearse/components/CameraView';
-import { LiveCaptions } from '@/features/rehearse/components/LiveCaptions';
-import { useLiveTake } from '@/features/rehearse/useLiveTake';
+import { useSensors } from '@/stores/sensors';
+import { useTake } from '@/features/rehearse/useTake';
+import { errorText } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { GAMES, PROMPTS, type Difficulty, type Game, type GameId } from './games';
 import { GameVisual } from './visuals';
@@ -17,8 +18,7 @@ export function GamePage() {
   const { gameId = '' } = useParams();
   const info = GAMES[gameId as GameId];
   const qc = useQueryClient();
-  const take = useLiveTake();
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const take = useTake();
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [phase, setPhase] = useState<Phase>('setup');
   const [count, setCount] = useState(3);
@@ -27,28 +27,18 @@ export function GamePage() {
   const game = useRef<Game<any> | null>(null);
   const prompt = useMemo(() => PROMPTS[Math.floor(Math.random() * PROMPTS.length)], [phase === 'setup']); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Animation loop: feed the game from the sensor store.
+  // Animation loop: feed the drill from the sensor store.
   useEffect(() => {
     if (phase !== 'playing') return;
     let raf = 0;
     let last = performance.now();
-    let seenWords = useSensors.getState().words.length;
-    let seenFillers = useSensors.getState().fillers.length;
     const loop = (now: number) => {
       const s = useSensors.getState();
       const g = game.current!;
       g.step({
         dt: (now - last) / 1000,
         voice: s.voice,
-        gaze: s.gaze,
-        posture: s.posture,
-        motion: s.motion,
-        wpm: liveWpm(s.words, 20),
-        newWords: s.words.length - seenWords,
-        newFillers: s.fillers.length - seenFillers,
       });
-      seenWords = s.words.length;
-      seenFillers = s.fillers.length;
       last = now;
       setTick(t => t + 1);
       if (g.done) void finish();
@@ -58,13 +48,12 @@ export function GamePage() {
     return () => cancelAnimationFrame(raf);
   }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!info) return <p className="p-6 text-sm text-rose-400">Unknown game.</p>;
+  if (!info) return <p className="p-6" role="alert">There is no such game. <Link className="link" to="/arcade">See all games</Link></p>;
 
   async function start() {
     game.current = info.create(difficulty);
     setResult(null);
-    const s = await take.start({ camera: info.needs.camera, mic: info.needs.mic, video: videoRef.current });
-    if (!s) return;
+    if (!(await take.start())) return;
     setPhase('countdown');
     for (let i = 3; i > 0; i--) {
       setCount(i);
@@ -82,95 +71,88 @@ export function GamePage() {
       setResult({ score: g.score, best: res.personal_best, previous: res.previous_best, stats: g.stats() });
       qc.invalidateQueries({ queryKey: ['arcade'] });
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not save the run', 'error');
+      toast(`Your score was not saved. ${errorText(e)}`, 'error');
       setResult({ score: g.score, best: false, previous: null, stats: g.stats() });
     }
   }
 
   const g = game.current;
-  const remaining = g ? Math.max(0, Math.ceil(g.duration - g.elapsed)) : 0;
+  const left = g ? Math.max(0, Math.ceil(g.duration - g.elapsed)) : 0;
 
+  const setup = phase === 'setup';
   return (
-    <div className="grid h-full grid-cols-1 gap-4 overflow-y-auto p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <section className="flex flex-col gap-4">
-        <header className="flex items-center justify-between">
-          <div>
-            <Link to="/arcade" className="text-xs text-neutral-500 hover:text-white">
-              ← Arcade
-            </Link>
-            <h1 className="text-xl font-bold">{info.title}</h1>
-            <p className="text-sm text-neutral-400">{info.how}</p>
-          </div>
-          {phase === 'playing' && g && (
-            <div className="text-right">
-              <div className="font-mono text-3xl font-black" data-testid="game-score">{Math.round(g.score)}</div>
-              <div className="text-xs text-neutral-500" data-testid="game-time">{remaining}s left</div>
+    <div className="page">
+      <PageHeader title={info.title} hint={info.how} back={{ to: '/arcade', label: 'Arcade' }}>
+        {phase === 'playing' && g && (
+          <dl className="flex gap-6 text-right">
+            <div>
+              <dt className="text-xs text-neutral-400">Time left</dt>
+              <dd className="text-3xl font-extrabold tabular-nums" data-testid="game-time">{left}</dd>
             </div>
-          )}
-        </header>
-
-        {(info.needs.captions || info.id === 'pause_power') && phase !== 'setup' && (
-          <p className="rounded-xl bg-neutral-900/70 px-4 py-2 text-sm">
-            <span className="text-neutral-500">Talk about: </span>
-            {prompt}
-          </p>
+            <div>
+              <dt className="text-xs text-neutral-400">Score</dt>
+              <dd className="text-3xl font-extrabold tabular-nums text-purple-300" data-testid="game-score">{Math.round(g.score)}</dd>
+            </div>
+          </dl>
         )}
+      </PageHeader>
 
-        <div className="relative min-h-[320px] flex-1 overflow-hidden rounded-2xl border border-white/10 bg-neutral-950" data-testid="game-stage">
-          {g && (phase === 'playing' || phase === 'over') && <GameVisual id={info.id} game={g} />}
+      <div className="card flex h-[min(520px,64dvh)] min-h-[380px] flex-col overflow-hidden !p-0" data-testid="game-stage">
+        {(phase === 'countdown' || phase === 'playing') && (
+          <p className="border-b border-white/10 px-5 py-4 text-center text-lg font-semibold">{prompt}</p>
+        )}
+        <div className="min-h-0 flex-1">
+          {phase === 'playing' && g && <GameVisual id={info.id} game={g} />}
           {phase === 'countdown' && (
-            <div className="absolute inset-0 flex items-center justify-center text-7xl font-black text-purple-300" aria-live="assertive">
+            <p className="flex h-full items-center justify-center text-[9rem] font-extrabold leading-none text-purple-300" aria-live="assertive">
               {count}
-            </div>
+            </p>
           )}
-          {phase === 'setup' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-              <div className="flex gap-2" role="radiogroup" aria-label="Difficulty">
-                {(['easy', 'medium', 'hard'] as Difficulty[]).map(d => (
-                  <button
-                    key={d}
-                    role="radio"
-                    aria-checked={difficulty === d}
-                    onClick={() => setDifficulty(d)}
-                    className={`rounded-xl px-4 py-2 text-sm capitalize ${difficulty === d ? 'bg-purple-600 text-white' : 'border border-white/10 text-neutral-300'}`}
-                  >
-                    {d}
-                  </button>
-                ))}
-              </div>
-              <button onClick={() => void start()} disabled={take.phase === 'starting'} className="flex items-center gap-2 rounded-xl bg-purple-600 px-6 py-3 font-semibold hover:bg-purple-500 disabled:opacity-50">
-                <Play className="h-5 w-5" /> Play
+          {setup && (
+            <div className="flex h-full flex-col items-center justify-center gap-7 p-4 text-center">
+              <Choices
+                label="Difficulty"
+                value={difficulty}
+                options={[{ id: 'easy', label: 'Easy' }, { id: 'medium', label: 'Medium' }, { id: 'hard', label: 'Hard' }]}
+                onChange={setDifficulty}
+              />
+              <button className="btn btn-primary min-h-[56px] px-10 text-lg" onClick={() => void start()} disabled={take.phase === 'starting'}>
+                <Play className="h-5 w-5" /> {take.phase === 'starting' ? 'Starting…' : 'Play'}
               </button>
-              {take.error && <p className="text-sm text-rose-400">{take.error}</p>}
+              {take.error ? (
+                <p role="alert" className="max-w-sm text-sm font-medium text-rose-300">{take.error}</p>
+              ) : (
+                <p className="hint">Uses your microphone. Nothing is recorded.</p>
+              )}
             </div>
           )}
           {phase === 'over' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70" data-testid="game-over">
+            <div className="flex h-full flex-col items-center justify-center gap-4 p-4 text-center" data-testid="game-over">
               {!result ? (
-                <p>Saving...</p>
+                <p role="status">Saving…</p>
               ) : (
                 <>
                   {result.best && (
-                    <p className="flex items-center gap-1 text-amber-300">
-                      <Trophy className="h-5 w-5" /> New personal best!
+                    <p className="flex items-center gap-2 font-semibold text-amber-300">
+                      <Trophy className="h-5 w-5" aria-hidden /> New personal best
                     </p>
                   )}
-                  <div className="text-6xl font-black">{Math.round(result.score)}</div>
-                  {result.previous != null && !result.best && <p className="text-sm text-neutral-400">Best: {Math.round(result.previous)}</p>}
-                  <dl className="grid grid-cols-2 gap-x-4 text-sm">
+                  <p className="text-7xl font-extrabold tabular-nums" data-testid="final-score">{Math.round(result.score)}</p>
+                  {!result.best && result.previous != null && <p className="hint">Your best is {Math.round(result.previous)}</p>}
+                  <dl className="flex flex-wrap justify-center gap-3">
                     {Object.entries(result.stats).map(([k, v]) => (
-                      <React.Fragment key={k}>
-                        <dt className="text-neutral-400">{k.replace(/_/g, ' ')}</dt>
-                        <dd className="text-right font-mono">{v}</dd>
-                      </React.Fragment>
+                      <div key={k} className="well min-w-[96px]">
+                        <dd className="text-lg font-bold tabular-nums">{v}</dd>
+                        <dt className="text-xs text-neutral-400 first-letter:uppercase">{k.replace(/_/g, ' ').replace('pct', '%')}</dt>
+                      </div>
                     ))}
                   </dl>
                   <div className="flex gap-2">
-                    <button onClick={() => setPhase('setup')} className="flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 font-semibold hover:bg-purple-500">
+                    <button onClick={() => setPhase('setup')} className="btn btn-primary">
                       <RotateCcw className="h-4 w-4" /> Play again
                     </button>
-                    <Link to="/arcade" className="rounded-xl border border-white/10 px-4 py-2">
-                      Back to arcade
+                    <Link to="/arcade" className="btn">
+                      Other games
                     </Link>
                   </div>
                 </>
@@ -178,18 +160,7 @@ export function GamePage() {
             </div>
           )}
         </div>
-      </section>
-
-      <aside className="space-y-3">
-        <div className={info.needs.camera ? '' : 'hidden'}>
-          <CameraView ref={videoRef} overlay active={take.phase === 'live' && info.needs.camera} />
-        </div>
-        {info.needs.captions && (
-          <div className="h-64">
-            <LiveCaptions />
-          </div>
-        )}
-      </aside>
+      </div>
     </div>
   );
 }
