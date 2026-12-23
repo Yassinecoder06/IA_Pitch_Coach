@@ -1,4 +1,6 @@
 # Pitch Coach - Python Dependencies
+# What gets installed is requirements.lock: exact versions, checked by hash. After a change here, run:
+#   uv pip compile requirements.txt --python-version 3.12 --universal --generate-hashes -o requirements.lock   (add --upgrade for newer versions)
 # =====================================
 
 # === Web Framework ===
