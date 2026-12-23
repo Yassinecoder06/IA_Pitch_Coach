@@ -1,0 +1,1001 @@
+{
+ "_comment": "Word-choice coaching lexicon. Hedging/vague/apology and plain-English (en) entries are adapted from iamspeaker (MIT, (c) 2026 Seung Park); see THIRD_PARTY_NOTICES.md. French (fr) entries are original to this project.",
+ "en": {
+  "risk": [
+   {
+    "tokens": [
+     "i",
+     "think"
+    ],
+    "category": "hedge",
+    "tip": "State the claim directly, or back it with a number."
+   },
+   {
+    "tokens": [
+     "i",
+     "guess"
+    ],
+    "category": "hedge",
+    "tip": "State the claim directly."
+   },
+   {
+    "tokens": [
+     "i",
+     "believe"
+    ],
+    "category": "hedge",
+    "tip": "Replace belief with evidence: data, a customer quote, a result."
+   },
+   {
+    "tokens": [
+     "i",
+     "feel",
+     "like"
+    ],
+    "category": "hedge",
+    "tip": "State the claim directly."
+   },
+   {
+    "tokens": [
+     "i",
+     "would",
+     "say"
+    ],
+    "category": "hedge",
+    "tip": "Say it: drop the cushion."
+   },
+   {
+    "tokens": [
+     "we",
+     "hope"
+    ],
+    "category": "hedge",
+    "tip": "Replace hope with a plan or a milestone."
+   },
+   {
+    "tokens": [
+     "i",
+     "hope"
+    ],
+    "category": "hedge",
+    "tip": "Replace hope with a plan or a milestone."
+   },
+   {
+    "tokens": [
+     "sort",
+     "of"
+    ],
+    "category": "hedge",
+    "tip": "Be precise."
+   },
+   {
+    "tokens": [
+     "kind",
+     "of"
+    ],
+    "category": "hedge",
+    "tip": "Be precise."
+   },
+   {
+    "tokens": [
+     "a",
+     "little",
+     "bit"
+    ],
+    "category": "hedge",
+    "tip": "Be precise."
+   },
+   {
+    "tokens": [
+     "more",
+     "or",
+     "less"
+    ],
+    "category": "hedge",
+    "tip": "Give the actual number."
+   },
+   {
+    "tokens": [
+     "maybe"
+    ],
+    "category": "hedge",
+    "tip": "Commit: say what you will do."
+   },
+   {
+    "tokens": [
+     "perhaps"
+    ],
+    "category": "hedge",
+    "tip": "Commit: say what you will do."
+   },
+   {
+    "tokens": [
+     "probably"
+    ],
+    "category": "hedge",
+    "tip": "Back it with evidence or drop it."
+   },
+   {
+    "tokens": [
+     "possibly"
+    ],
+    "category": "hedge",
+    "tip": "Back it with evidence or drop it."
+   },
+   {
+    "tokens": [
+     "hopefully"
+    ],
+    "category": "hedge",
+    "tip": "Replace hope with a plan."
+   },
+   {
+    "tokens": [
+     "somewhat"
+    ],
+    "category": "hedge",
+    "tip": "Be precise."
+   },
+   {
+    "tokens": [
+     "stuff"
+    ],
+    "category": "vague",
+    "tip": "Name the specific thing."
+   },
+   {
+    "tokens": [
+     "things"
+    ],
+    "category": "vague",
+    "tip": "Name the specific things."
+   },
+   {
+    "tokens": [
+     "a",
+     "lot",
+     "of"
+    ],
+    "category": "vague",
+    "tip": "Quantify: how many?"
+   },
+   {
+    "tokens": [
+     "a",
+     "bunch",
+     "of"
+    ],
+    "category": "vague",
+    "tip": "Quantify: how many?"
+   },
+   {
+    "tokens": [
+     "or",
+     "something"
+    ],
+    "category": "vague",
+    "tip": "Name it precisely."
+   },
+   {
+    "tokens": [
+     "and",
+     "so",
+     "on"
+    ],
+    "category": "vague",
+    "tip": "List the items that matter, then stop."
+   },
+   {
+    "tokens": [
+     "very",
+     "good"
+    ],
+    "category": "vague",
+    "tip": "Say what makes it good, with a number."
+   },
+   {
+    "tokens": [
+     "sorry"
+    ],
+    "category": "apology",
+    "tip": "Own the room: skip the apology."
+   },
+   {
+    "tokens": [
+     "i'm",
+     "not",
+     "sure"
+    ],
+    "category": "apology",
+    "tip": "Say what you do know, and when you will know the rest."
+   },
+   {
+    "tokens": [
+     "i'm",
+     "no",
+     "expert"
+    ],
+    "category": "apology",
+    "tip": "Own your expertise."
+   },
+   {
+    "tokens": [
+     "if",
+     "that",
+     "makes",
+     "sense"
+    ],
+    "category": "apology",
+    "tip": "Check understanding with a question to the audience instead."
+   }
+  ],
+  "plain": {
+   "utilize": "use",
+   "leverage": "use",
+   "facilitate": "help",
+   "endeavor": "try",
+   "ascertain": "find out",
+   "commence": "start",
+   "terminate": "end",
+   "subsequently": "later",
+   "furthermore": "also",
+   "moreover": "also",
+   "nevertheless": "still",
+   "paradigm": "model",
+   "synergy": "teamwork",
+   "ubiquitous": "everywhere",
+   "myriad": "many",
+   "plethora": "plenty",
+   "aforementioned": "earlier",
+   "methodology": "method",
+   "optimal": "best",
+   "holistic": "overall",
+   "pertaining": "about",
+   "numerous": "many",
+   "approximately": "about",
+   "sufficient": "enough",
+   "consequently": "so",
+   "predominantly": "mostly",
+   "substantial": "large"
+  },
+  "weak_verbs": {
+   "get": "win, earn, reach",
+   "got": "won, earned, reached",
+   "make": "build, create, cut",
+   "made": "built, created, cut",
+   "do": "run, deliver, ship",
+   "did": "ran, delivered, shipped",
+   "try": "test, launch",
+   "trying": "testing, launching",
+   "help": "enable, cut, save",
+   "helps": "enables, cuts, saves"
+  },
+  "weak_verb_not_after": [],
+  "passive": {
+   "be": [
+    "is",
+    "are",
+    "was",
+    "were",
+    "be",
+    "been",
+    "being"
+   ],
+   "aux_skip": [
+    "being",
+    "been"
+   ],
+   "adverb_suffix": "ly",
+   "participle_suffixes": [
+    "ed"
+   ],
+   "participles": [
+    "built",
+    "made",
+    "done",
+    "given",
+    "taken",
+    "shown",
+    "seen"
+   ],
+   "exceptions": [
+    "need",
+    "speed",
+    "seed",
+    "feed",
+    "red",
+    "bed",
+    "shed",
+    "hundred",
+    "based",
+    "used",
+    "excited",
+    "interested"
+   ],
+   "min_len": 4,
+   "be_with_aux": [
+    "has",
+    "have",
+    "had"
+   ]
+  },
+  "stopwords": [
+   "the",
+   "a",
+   "an",
+   "and",
+   "or",
+   "but",
+   "to",
+   "of",
+   "in",
+   "on",
+   "for",
+   "with",
+   "we",
+   "our",
+   "us",
+   "you",
+   "your",
+   "it",
+   "its",
+   "it's",
+   "is",
+   "are",
+   "was",
+   "were",
+   "be",
+   "that",
+   "this",
+   "these",
+   "those",
+   "they",
+   "them",
+   "their",
+   "i",
+   "me",
+   "my",
+   "so",
+   "as",
+   "at",
+   "by",
+   "from",
+   "have",
+   "has",
+   "had",
+   "do",
+   "does",
+   "did",
+   "not",
+   "can",
+   "will",
+   "just",
+   "about",
+   "what",
+   "which",
+   "who",
+   "how",
+   "if",
+   "then",
+   "than",
+   "there",
+   "here",
+   "all",
+   "one",
+   "um",
+   "uh",
+   "like",
+   "also",
+   "more",
+   "very",
+   "really",
+   "into",
+   "out",
+   "up",
+   "now",
+   "when",
+   "because"
+  ],
+  "templates": {
+   "jargon": "Say \"{plain}\" instead.",
+   "weak_verb": "Use a stronger verb: {alt}.",
+   "passive": "Say who did it: active voice is clearer and stronger.",
+   "repetition": "\"{word}\" comes up {count} times in a short stretch: vary it or cut repeats."
+  }
+ },
+ "fr": {
+  "risk": [
+   {
+    "tokens": [
+     "je",
+     "pense",
+     "que"
+    ],
+    "category": "hedge",
+    "tip": "Affirmez-le directement, ou appuyez-le par un chiffre."
+   },
+   {
+    "tokens": [
+     "je",
+     "pense"
+    ],
+    "category": "hedge",
+    "tip": "Affirmez-le directement, ou appuyez-le par un chiffre."
+   },
+   {
+    "tokens": [
+     "je",
+     "crois",
+     "que"
+    ],
+    "category": "hedge",
+    "tip": "Remplacez la croyance par une preuve : un chiffre, un client, un résultat."
+   },
+   {
+    "tokens": [
+     "je",
+     "crois"
+    ],
+    "category": "hedge",
+    "tip": "Remplacez la croyance par une preuve : un chiffre, un client, un résultat."
+   },
+   {
+    "tokens": [
+     "il",
+     "me",
+     "semble"
+    ],
+    "category": "hedge",
+    "tip": "Affirmez-le directement, ou appuyez-le par un chiffre."
+   },
+   {
+    "tokens": [
+     "j'ai",
+     "l'impression"
+    ],
+    "category": "hedge",
+    "tip": "Affirmez-le directement, ou appuyez-le par un chiffre."
+   },
+   {
+    "tokens": [
+     "je",
+     "dirais"
+    ],
+    "category": "hedge",
+    "tip": "Dites-le, sans précaution oratoire."
+   },
+   {
+    "tokens": [
+     "on",
+     "espère"
+    ],
+    "category": "hedge",
+    "tip": "Remplacez l'espoir par un plan ou une étape datée."
+   },
+   {
+    "tokens": [
+     "nous",
+     "espérons"
+    ],
+    "category": "hedge",
+    "tip": "Remplacez l'espoir par un plan ou une étape datée."
+   },
+   {
+    "tokens": [
+     "j'espère"
+    ],
+    "category": "hedge",
+    "tip": "Remplacez l'espoir par un plan ou une étape datée."
+   },
+   {
+    "tokens": [
+     "peut-être"
+    ],
+    "category": "hedge",
+    "tip": "Engagez-vous : dites ce que vous allez faire."
+   },
+   {
+    "tokens": [
+     "probablement"
+    ],
+    "category": "hedge",
+    "tip": "Appuyez-le par des données, ou affirmez-le."
+   },
+   {
+    "tokens": [
+     "sans",
+     "doute"
+    ],
+    "category": "hedge",
+    "tip": "Appuyez-le par des données, ou affirmez-le."
+   },
+   {
+    "tokens": [
+     "éventuellement"
+    ],
+    "category": "hedge",
+    "tip": "Engagez-vous : dites ce que vous allez faire."
+   },
+   {
+    "tokens": [
+     "normalement"
+    ],
+    "category": "hedge",
+    "tip": "Dites ce qui se passe, avec un chiffre."
+   },
+   {
+    "tokens": [
+     "a",
+     "priori"
+    ],
+    "category": "hedge",
+    "tip": "Appuyez-le par des données, ou affirmez-le."
+   },
+   {
+    "tokens": [
+     "en",
+     "quelque",
+     "sorte"
+    ],
+    "category": "hedge",
+    "tip": "Soyez précis."
+   },
+   {
+    "tokens": [
+     "un",
+     "peu"
+    ],
+    "category": "hedge",
+    "tip": "Soyez précis."
+   },
+   {
+    "tokens": [
+     "plus",
+     "ou",
+     "moins"
+    ],
+    "category": "hedge",
+    "tip": "Donnez le chiffre exact."
+   },
+   {
+    "tokens": [
+     "à",
+     "peu",
+     "près"
+    ],
+    "category": "hedge",
+    "tip": "Donnez le chiffre exact."
+   },
+   {
+    "tokens": [
+     "on",
+     "va",
+     "essayer"
+    ],
+    "category": "hedge",
+    "tip": "Dites ce que vous allez faire, et quand."
+   },
+   {
+    "tokens": [
+     "des",
+     "trucs"
+    ],
+    "category": "vague",
+    "tip": "Nommez précisément la chose."
+   },
+   {
+    "tokens": [
+     "un",
+     "truc"
+    ],
+    "category": "vague",
+    "tip": "Nommez précisément la chose."
+   },
+   {
+    "tokens": [
+     "des",
+     "choses"
+    ],
+    "category": "vague",
+    "tip": "Nommez précisément les choses."
+   },
+   {
+    "tokens": [
+     "plein",
+     "de"
+    ],
+    "category": "vague",
+    "tip": "Quantifiez : combien ?"
+   },
+   {
+    "tokens": [
+     "beaucoup",
+     "de"
+    ],
+    "category": "vague",
+    "tip": "Quantifiez : combien ?"
+   },
+   {
+    "tokens": [
+     "ou",
+     "quelque",
+     "chose"
+    ],
+    "category": "vague",
+    "tip": "Nommez-le précisément."
+   },
+   {
+    "tokens": [
+     "et",
+     "tout",
+     "ça"
+    ],
+    "category": "vague",
+    "tip": "Listez ce qui compte, puis arrêtez-vous."
+   },
+   {
+    "tokens": [
+     "etc"
+    ],
+    "category": "vague",
+    "tip": "Listez ce qui compte, puis arrêtez-vous."
+   },
+   {
+    "tokens": [
+     "très",
+     "bien"
+    ],
+    "category": "vague",
+    "tip": "Dites ce qui le rend bon, avec un chiffre."
+   },
+   {
+    "tokens": [
+     "vraiment",
+     "bien"
+    ],
+    "category": "vague",
+    "tip": "Dites ce qui le rend bon, avec un chiffre."
+   },
+   {
+    "tokens": [
+     "désolé"
+    ],
+    "category": "apology",
+    "tip": "Occupez la scène : pas besoin de vous excuser."
+   },
+   {
+    "tokens": [
+     "désolée"
+    ],
+    "category": "apology",
+    "tip": "Occupez la scène : pas besoin de vous excuser."
+   },
+   {
+    "tokens": [
+     "pardon"
+    ],
+    "category": "apology",
+    "tip": "Occupez la scène : pas besoin de vous excuser."
+   },
+   {
+    "tokens": [
+     "excusez-moi"
+    ],
+    "category": "apology",
+    "tip": "Occupez la scène : pas besoin de vous excuser."
+   },
+   {
+    "tokens": [
+     "je",
+     "ne",
+     "suis",
+     "pas",
+     "sûr"
+    ],
+    "category": "apology",
+    "tip": "Dites ce que vous savez, et quand vous saurez le reste."
+   },
+   {
+    "tokens": [
+     "je",
+     "suis",
+     "pas",
+     "sûr"
+    ],
+    "category": "apology",
+    "tip": "Dites ce que vous savez, et quand vous saurez le reste."
+   },
+   {
+    "tokens": [
+     "je",
+     "ne",
+     "suis",
+     "pas",
+     "expert"
+    ],
+    "category": "apology",
+    "tip": "Assumez votre expertise."
+   },
+   {
+    "tokens": [
+     "si",
+     "ça",
+     "a",
+     "du",
+     "sens"
+    ],
+    "category": "apology",
+    "tip": "Vérifiez la compréhension par une question au public."
+   }
+  ],
+  "plain": {
+   "disruptif": "innovant",
+   "disruptive": "innovante",
+   "synergie": "collaboration",
+   "synergies": "collaborations",
+   "scalable": "qui passe à l'échelle",
+   "leverager": "utiliser",
+   "implémenter": "mettre en place",
+   "implémenté": "mis en place",
+   "paradigme": "modèle",
+   "holistique": "global",
+   "méthodologie": "méthode",
+   "problématique": "problème",
+   "impacter": "toucher",
+   "impacte": "touche",
+   "solutionner": "résoudre",
+   "deadline": "échéance",
+   "feedback": "retour",
+   "subséquemment": "ensuite",
+   "nonobstant": "malgré",
+   "susmentionné": "cité plus haut",
+   "optimal": "meilleur",
+   "afférent": "lié",
+   "corrélativement": "en même temps"
+  },
+  "weak_verbs": {
+   "faire": "créer, lancer, réduire",
+   "fait": "créé, lancé, réduit",
+   "faisons": "lançons, construisons, livrons",
+   "avoir": "gagner, obtenir, atteindre",
+   "mettre": "lancer, déployer",
+   "mis": "lancé, déployé",
+   "essayer": "tester, lancer",
+   "essayons": "testons, lançons",
+   "aider": "permettre, réduire, faire gagner",
+   "aide": "permet, réduit, fait gagner"
+  },
+  "weak_verb_not_after": [
+   "en",
+   "le",
+   "au",
+   "du",
+   "un",
+   "ce",
+   "tout"
+  ],
+  "passive": {
+   "be": [
+    "est",
+    "sont",
+    "était",
+    "étaient",
+    "sera",
+    "seront",
+    "serait",
+    "seraient",
+    "suis",
+    "sommes",
+    "êtes",
+    "es",
+    "être",
+    "fut"
+   ],
+   "aux_skip": [
+    "été"
+   ],
+   "adverb_suffix": "ment",
+   "participle_suffixes": [
+    "é",
+    "ée",
+    "és",
+    "ées"
+   ],
+   "participles": [
+    "fait",
+    "faite",
+    "faits",
+    "pris",
+    "prise",
+    "mis",
+    "mise",
+    "construit",
+    "construite",
+    "conçu",
+    "conçue",
+    "vendu",
+    "vendue",
+    "vendus",
+    "produit",
+    "produite",
+    "détenu",
+    "détenue",
+    "soutenu",
+    "soutenue",
+    "reçu",
+    "reçue"
+   ],
+   "exceptions": [
+    "été",
+    "basé",
+    "basée",
+    "basés",
+    "basées",
+    "situé",
+    "située",
+    "situés",
+    "né",
+    "née",
+    "passionné",
+    "passionnée",
+    "motivé",
+    "motivée",
+    "arrivé",
+    "arrivée",
+    "arrivés",
+    "allé",
+    "allée",
+    "allés",
+    "passé",
+    "passée",
+    "passés",
+    "entré",
+    "entrée",
+    "resté",
+    "restée",
+    "restés",
+    "tombé",
+    "tombée",
+    "monté",
+    "montée",
+    "rentré",
+    "retourné",
+    "décédé",
+    "occupé",
+    "occupée",
+    "fatigué",
+    "fatiguée",
+    "spécialisé",
+    "spécialisée",
+    "spécialisés",
+    "désolé",
+    "désolée"
+   ],
+   "min_len": 3,
+   "be_with_aux": [
+    "a",
+    "ont",
+    "avait",
+    "avaient",
+    "aura",
+    "auront",
+    "aurait"
+   ]
+  },
+  "stopwords": [
+   "le",
+   "la",
+   "les",
+   "un",
+   "une",
+   "des",
+   "de",
+   "du",
+   "d'",
+   "au",
+   "aux",
+   "et",
+   "ou",
+   "mais",
+   "donc",
+   "or",
+   "ni",
+   "car",
+   "que",
+   "qui",
+   "quoi",
+   "dont",
+   "où",
+   "ce",
+   "cet",
+   "cette",
+   "ces",
+   "mon",
+   "ma",
+   "mes",
+   "ton",
+   "ta",
+   "tes",
+   "son",
+   "sa",
+   "ses",
+   "notre",
+   "nos",
+   "votre",
+   "vos",
+   "leur",
+   "leurs",
+   "je",
+   "tu",
+   "il",
+   "elle",
+   "on",
+   "nous",
+   "vous",
+   "ils",
+   "elles",
+   "me",
+   "te",
+   "se",
+   "lui",
+   "y",
+   "en",
+   "ne",
+   "pas",
+   "plus",
+   "moins",
+   "très",
+   "bien",
+   "tout",
+   "tous",
+   "toute",
+   "toutes",
+   "est",
+   "sont",
+   "était",
+   "être",
+   "avoir",
+   "a",
+   "ont",
+   "avait",
+   "fait",
+   "faire",
+   "va",
+   "vont",
+   "peut",
+   "pour",
+   "par",
+   "sur",
+   "dans",
+   "avec",
+   "sans",
+   "sous",
+   "entre",
+   "chez",
+   "comme",
+   "aussi",
+   "alors",
+   "ça",
+   "cela",
+   "c'est",
+   "qu'il",
+   "qu'on",
+   "qu'elle",
+   "j'ai",
+   "il",
+   "y",
+   "oui",
+   "non",
+   "si",
+   "même",
+   "autre",
+   "autres"
+  ],
+  "templates": {
+   "jargon": "Dites plutôt « {plain} ».",
+   "weak_verb": "Choisissez un verbe plus fort : {alt}.",
+   "passive": "Dites qui agit : la voix active est plus claire et plus forte.",
+   "repetition": "« {word} » revient {count} fois sur un court passage : variez ou supprimez les répétitions."
+  }
+ }
+}
