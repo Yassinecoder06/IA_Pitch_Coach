@@ -22,10 +22,11 @@ class BadAudio(ValueError):
 
 
 def decode(data: bytes, max_seconds: float) -> np.ndarray:
-    """Any browser recording (WebM, MP4, Ogg, WAV) to 16 kHz mono PCM16, cut at max_seconds."""
+    """Any browser recording (WebM, MP4, Ogg, WAV) to 16 kHz mono PCM16, cut at max_seconds.
+    A playlist posing as a recording must not make ffmpeg open other files or addresses, hence the whitelist."""
     try:
         out = subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-t", str(max_seconds), "-ac", "1", "-ar", str(SR), "-f", "s16le", "pipe:1"],
+            ["ffmpeg", "-loglevel", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0", "-t", str(max_seconds), "-ac", "1", "-ar", str(SR), "-f", "s16le", "pipe:1"],
             input=data, capture_output=True, timeout=180,
         )
     except subprocess.TimeoutExpired as e:

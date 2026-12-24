@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Loader2, Mic, Play, RotateCcw, Sparkles, Square } from 'lucide-react';
+import { ChevronRight, Loader2, Mic, Play, RotateCcw, Square } from 'lucide-react';
 import { CopyText } from '@/components/CopyText';
 import { PageHeader } from '@/components/PageHeader';
 import { Sending, useLeaveWarning } from '@/components/Sending';
@@ -164,7 +164,7 @@ function Asking({ questions, seconds, take, onFinish }: { questions: string[]; s
   const tone = late ? 'text-rose-300' : left <= 10 ? 'text-amber-300' : 'text-white';
   // Covers the sidebar too: one stray click there would lose the answers.
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-app" data-testid="hot-seat-live">
+    <div className="cover fixed inset-0 z-40 flex flex-col overflow-y-auto" data-testid="hot-seat-live">
       <header className="flex items-center gap-4 border-b border-white/10 bg-neutral-950 px-4 py-3 sm:px-6">
         <span className="chip bg-rose-500/15 text-rose-300">
           <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" aria-hidden /> Recording
@@ -180,7 +180,7 @@ function Asking({ questions, seconds, take, onFinish }: { questions: string[]; s
         <p className="text-balance text-2xl font-bold leading-snug sm:text-4xl" aria-live="polite" data-testid="question">{questions[index]}</p>
         <p className={`text-7xl font-extrabold tabular-nums ${tone}`} role="timer" data-testid="time-left">{left}</p>
         <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-white/10" aria-hidden>
-          <div className={`h-full rounded-full ${late ? 'bg-rose-500' : left <= 10 ? 'bg-amber-500' : 'bg-purple-500'}`} style={{ width: `${Math.max(0, 100 - (used / seconds) * 100)}%` }} />
+          <div className={`h-full rounded-full ${late ? 'bg-rose-500' : left <= 10 ? 'bg-amber-500' : 'bg-brand-500'}`} style={{ width: `${Math.max(0, 100 - (used / seconds) * 100)}%` }} />
         </div>
         <p className="min-h-[24px] text-neutral-400">{late ? 'Time is up. Finish your sentence.' : ''}</p>
         <button className="btn btn-primary min-h-[52px] px-8 text-base" onClick={next}>
@@ -219,7 +219,7 @@ function Results({ seat }: { seat: HotSeat }) {
       )}
       {round.status === 'processing' && (
         <p className="card flex items-center gap-3" role="status">
-          <Loader2 className="h-5 w-5 animate-spin text-purple-400" aria-hidden /> Writing down your answers. It takes a few seconds.
+          <Loader2 className="h-5 w-5 animate-spin text-brand-400" aria-hidden /> Writing down your answers. It takes a few seconds.
         </p>
       )}
       {round.status === 'failed' && (
@@ -245,14 +245,12 @@ function Results({ seat }: { seat: HotSeat }) {
       {round.status === 'done' && (
         <>
           {round.review ? (
-            <section className="card border-purple-500/40" data-testid="hot-seat-review">
-              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-purple-300">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden /> {round.review.source}
-              </p>
+            <section className="card border-brand-500/40" data-testid="hot-seat-review">
+              <p className="mb-1.5 text-xs font-medium text-brand-300">{round.review.source}</p>
               <p className="leading-relaxed">{round.review.summary}</p>
             </section>
           ) : shown === 0 && (
-            <section className="card space-y-3 border-purple-500/40" data-testid="ask-judge">
+            <section className="card space-y-3 border-brand-500/40" data-testid="ask-judge">
               <div>
                 <h2>Did you really answer?</h2>
                 <p className="hint mt-0.5">Say this to your coach. The verdict and stronger answers show up here by themselves.</p>
@@ -270,7 +268,7 @@ function Results({ seat }: { seat: HotSeat }) {
                     <h2 className="min-w-0 flex-1 basis-64">{a.question_number}. {seat.questions[a.question_number - 1]}</h2>
                     {review && <span className={`chip ${VERDICT[review.verdict][1]}`}>{VERDICT[review.verdict][0]}</span>}
                   </div>
-                  <p className={a.said ? 'leading-relaxed text-neutral-300' : 'text-neutral-400'}>{a.said || 'You said nothing.'}</p>
+                  <p className={a.said ? 'spoken text-neutral-300' : 'text-neutral-400'}>{a.said || 'You said nothing.'}</p>
                   {a.said && (
                     <p className="flex flex-wrap items-center gap-1.5">
                       <span className={`chip ${a.started_after! > 5 ? 'bg-amber-500/15 text-amber-300' : ''}`}>Started after {a.started_after!.toFixed(1)} s</span>
@@ -287,8 +285,8 @@ function Results({ seat }: { seat: HotSeat }) {
                   {review && <p className="text-sm">{review.feedback}</p>}
                   {review?.better_answer && (
                     <div className="well">
-                      <p className="text-xs font-medium text-purple-300">Say it like this</p>
-                      <p className="mt-1 font-medium leading-relaxed">{review.better_answer}</p>
+                      <p className="text-xs font-medium text-brand-300">Say it like this</p>
+                      <p className="spoken mt-1">{review.better_answer}</p>
                     </div>
                   )}
                 </li>

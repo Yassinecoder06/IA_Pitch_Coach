@@ -16,9 +16,9 @@ export function SlideView({ deckId, slide, version = '' }: { deckId: string; sli
     );
   }
   return (
-    <div className={`${frame} bg-gradient-to-br from-[#ffffff] to-[#ece9f6] text-[#1b1530] [container-type:inline-size]`} role="img" aria-label={slide.title || `Slide ${slide.idx + 1}`}>
-      <div className="flex h-full flex-col justify-center border-l-[1.2cqw] border-[#7c3aed] p-[6cqw]">
-        {slide.kind && KIND[slide.kind] && <p className="mb-[1.2cqw] text-[2.4cqw] font-semibold text-[#6d28d9]">{KIND[slide.kind]}</p>}
+    <div className={`${frame} bg-[#fff] text-[#1f2a23] [container-type:inline-size]`} role="img" aria-label={slide.title || `Slide ${slide.idx + 1}`}>
+      <div className="flex h-full flex-col justify-center p-[6cqw]">
+        {slide.kind && KIND[slide.kind] && <p className="mb-[1.2cqw] text-[2.4cqw] font-semibold text-[#3f6b52]">{KIND[slide.kind]}</p>}
         <p className="text-[6cqw] font-extrabold leading-[1.1] tracking-tight">{slide.title || 'Untitled slide'}</p>
         {slide.bullets.length > 0 && (
           <ul className="mt-[3cqw] list-disc space-y-[1cqw] pl-[4cqw] text-[3.2cqw] leading-snug">

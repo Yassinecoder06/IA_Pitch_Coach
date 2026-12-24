@@ -11,6 +11,7 @@ import secrets
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -174,5 +175,5 @@ async def export(deck_id: str, profile_id: str = Depends(get_profile_id)):
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        headers={"Content-Disposition": f'attachment; filename="{safe}.pptx"'},
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(safe)}.pptx"},
     )

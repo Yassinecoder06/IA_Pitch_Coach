@@ -126,7 +126,7 @@ export function DeckEditorPage() {
             {slides.map((s, i) => (
               <li key={i} className="w-36 shrink-0 lg:w-auto">
                 <button onClick={() => setSelected(i)} aria-current={i === selected} className="block w-full text-left">
-                  <div className={`rounded-lg ${i === selected ? 'ring-[3px] ring-purple-500' : ''}`}>
+                  <div className={`rounded-lg ${i === selected ? 'ring-[3px] ring-brand-500' : ''}`}>
                     <SlideView deckId={deckId} slide={{ ...s, idx: i }} version={deck.updated_at} />
                   </div>
                   <span className={`mt-1 block truncate text-sm ${i === selected ? 'font-semibold' : 'text-neutral-400'}`}>
@@ -213,7 +213,7 @@ export function DeckEditorPage() {
                 {note?.issues.length || note?.suggestion ? (
                   <div className="space-y-2">
                     {note.issues.map((x, k) => <p key={k}>{x}</p>)}
-                    {note.suggestion && <p className="font-medium text-purple-200">{note.suggestion}</p>}
+                    {note.suggestion && <p className="spoken text-brand-200">{note.suggestion}</p>}
                   </div>
                 ) : (
                   <p>No notes on this slide.</p>

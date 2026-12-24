@@ -17,6 +17,7 @@ from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
     AuthorizationParams,
+    AuthorizeError,
     OAuthAuthorizationServerProvider,
     RefreshToken,
     RegistrationError,
@@ -40,6 +41,8 @@ TTL = {
     "token": timedelta(days=365),  # made by the speaker for an app that cannot open our sign-in page
 }
 MAX_NEW_APPS_PER_HOUR = 30  # anyone may register, so a stranger could fill the disk
+MAX_PENDING_REQUESTS = 200  # the same goes for asking to connect: the oldest unanswered ones make room
+MAX_STORED_CHARS = 8192  # what one app may say about itself, or about one request
 LOOPBACK = ("localhost", "127.0.0.1", "[::1]", "::1")
 
 
@@ -84,6 +87,8 @@ class ChatAppSignIn(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshT
             # The consent page sends the browser here, so never accept javascript: and friends.
             if not (uri.scheme == "https" or (uri.scheme == "http" and uri.host in LOOPBACK)):
                 raise RegistrationError("invalid_redirect_uri", "Redirect addresses must use https, or http on localhost.")
+        if len(client_info.model_dump_json()) > MAX_STORED_CHARS:
+            raise RegistrationError("invalid_client_metadata", "The app sent too much about itself.")
         async with database.session() as s:
             recent = await s.scalar(select(func.count()).select_from(OAuthClient).where(OAuthClient.created_at > utcnow() - timedelta(hours=1)))
         if recent >= MAX_NEW_APPS_PER_HOUR:
@@ -92,7 +97,12 @@ class ChatAppSignIn(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshT
             s.add(OAuthClient(client_id=client_info.client_id, info_json=client_info.model_dump(mode="json", exclude_none=True)))
 
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
+        if len(params.model_dump_json()) > MAX_STORED_CHARS:
+            raise AuthorizeError("invalid_request", "The request is too long.")
         request = await _grant("request", client.client_id, None, params.model_dump(mode="json"))
+        async with database.session() as s:
+            newest = select(OAuthGrant.id).where(OAuthGrant.kind == "request").order_by(OAuthGrant.created_at.desc()).limit(MAX_PENDING_REQUESTS)
+            await s.execute(delete(OAuthGrant).where(OAuthGrant.kind == "request", OAuthGrant.id.not_in(newest)))
         return f"{settings.public_url}/connect/authorize?request={request}"
 
     async def load_authorization_code(self, client: OAuthClientInformationFull, authorization_code: str) -> Optional[AuthorizationCode]:

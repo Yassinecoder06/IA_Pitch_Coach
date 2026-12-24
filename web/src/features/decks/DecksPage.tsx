@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileUp, Layers, ListOrdered, Loader2, Mic, Sparkles, Trash2 } from 'lucide-react';
+import { FileUp, Layers, ListOrdered, Loader2, Mic, Trash2 } from 'lucide-react';
 import { AskButton } from '@/components/CopyText';
 import { PageHeader } from '@/components/PageHeader';
 import { decksApi, type DeckSummary, type Slide } from '@/lib/decks';
@@ -46,7 +46,7 @@ export function DecksPage() {
 
   return (
     <div
-      className={`min-h-full ${dragging ? 'bg-purple-600/10' : ''}`}
+      className={`min-h-full ${dragging ? 'bg-brand-500/10' : ''}`}
       onDragOver={e => {
         e.preventDefault();
         setDragging(true);
@@ -61,7 +61,7 @@ export function DecksPage() {
       <div className="page">
         <PageHeader title="Decks" hint="Bring your slides, write an outline, or let your coach draft a deck.">
           <AskButton prompt="Write me a 3 minute deck in Pitch Coach. Ask me about my company first.">
-            <Sparkles className="h-4 w-4" /> Draft with AI
+            Draft with AI
           </AskButton>
           <button className="btn" disabled={!!busy} aria-expanded={writing} onClick={() => setWriting(w => !w)}>
             <ListOrdered className="h-4 w-4" /> Write an outline
@@ -88,8 +88,8 @@ export function DecksPage() {
         {writing && <OutlineForm disabled={!!busy} onSubmit={(title, text) => run('Creating the deck…', () => decksApi.create(title, 'outline', parseOutline(text)))} />}
         {error && <p role="alert" className="text-rose-300">{errorText(error)}</p>}
         {data && data.decks.length === 0 && !writing && (
-          <button className="flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/15 px-6 py-20 text-center hover:border-purple-500 hover:bg-purple-600/5" onClick={() => file.current?.click()}>
-            <Layers className="h-12 w-12 text-purple-400" aria-hidden />
+          <button className="flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/15 px-6 py-20 text-center hover:border-brand-500 hover:bg-brand-500/5" onClick={() => file.current?.click()}>
+            <Layers className="h-12 w-12 text-brand-400" aria-hidden />
             <span className="text-xl font-bold">No decks yet</span>
             <span className="hint max-w-sm">Drop a PDF or PowerPoint here, or click to choose one. Each page becomes a slide you can rehearse with.</span>
           </button>
@@ -113,7 +113,7 @@ function DeckCard({ deck }: { deck: DeckSummary }) {
     <li className="card flex flex-col gap-4">
       <Link to={`/decks/${deck.id}`} className="group block flex-1">
         {cover ? <SlideView deckId={deck.id} slide={cover} version={deck.updated_at} /> : <div className="aspect-video rounded-lg bg-white/5" />}
-        <h2 className="mt-3 group-hover:text-purple-300">{deck.title}</h2>
+        <h2 className="mt-3 group-hover:text-brand-300">{deck.title}</h2>
         <p className="hint">
           {count(deck.slide_count, 'slide')}, updated {day(deck.updated_at)}
         </p>

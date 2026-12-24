@@ -31,7 +31,7 @@ export function Shell() {
         Skip to content
       </a>
       <nav
-        className="no-print z-30 flex shrink-0 items-center border-t border-white/10 bg-neutral-950 px-1 pb-[env(safe-area-inset-bottom)] md:w-[84px] md:flex-col md:gap-1 md:border-r md:border-t-0 md:py-4"
+        className="no-print z-30 flex shrink-0 items-center rail border-t border-white/10 px-1 pb-[env(safe-area-inset-bottom)] md:w-[84px] md:flex-col md:gap-1 md:border-r md:border-t-0 md:py-4"
         aria-label="Main"
       >
         <Link to="/coach" aria-label="AI Pitch Coach, home" className="mb-4 hidden md:block">
@@ -43,7 +43,7 @@ export function Shell() {
             to={to}
             className={({ isActive }) =>
               `${desktop ? 'hidden md:flex' : 'flex'} min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium md:w-[68px] md:flex-none md:text-xs ${
-                isActive ? 'text-purple-300 md:bg-purple-600/20' : 'text-neutral-400 hover:text-white md:hover:bg-white/5'
+                isActive ? 'text-brand-300 md:bg-brand-500/20' : 'text-neutral-400 hover:text-white md:hover:bg-white/5'
               }`
             }
           >
@@ -58,7 +58,7 @@ export function Shell() {
           <NavLink
             to="/settings"
             className={({ isActive }) =>
-              `flex min-h-[56px] w-full flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium md:w-[68px] md:text-xs ${isActive ? 'text-purple-300 md:bg-purple-600/20' : 'text-neutral-400 hover:text-white md:hover:bg-white/5'}`
+              `flex min-h-[56px] w-full flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium md:w-[68px] md:text-xs ${isActive ? 'text-brand-300 md:bg-brand-500/20' : 'text-neutral-400 hover:text-white md:hover:bg-white/5'}`
             }
           >
             <Settings className="h-5 w-5" aria-hidden />

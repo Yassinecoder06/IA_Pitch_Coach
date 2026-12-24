@@ -9,7 +9,7 @@ import { useAuth } from '@/stores/auth';
 
 const POINTS = [
   { icon: Presentation, text: 'Rehearse with your own slides, on a laptop or a phone.' },
-  { icon: AudioLines, text: 'See every filler, rushed line, pause and look away.' },
+  { icon: AudioLines, text: 'See every filler, rushed line and pause.' },
   { icon: MessagesSquare, text: 'Get coached by Claude, ChatGPT or Gemini, from the real numbers.' },
 ];
 
@@ -52,9 +52,7 @@ export function WelcomePage({ configured }: { configured: boolean }) {
         <ul className="mt-7 hidden space-y-4 sm:block">
           {POINTS.map(({ icon: Icon, text }) => (
             <li key={text} className="flex items-center gap-3 text-neutral-300">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-600/20 text-purple-300">
-                <Icon className="h-5 w-5" aria-hidden />
-              </span>
+              <Icon className="h-5 w-5 shrink-0 text-brand-300" aria-hidden />
               {text}
             </li>
           ))}

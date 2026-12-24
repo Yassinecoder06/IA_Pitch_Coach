@@ -145,7 +145,7 @@ export function StudioPage() {
                   </>
                 ) : (
                   <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 text-center">
-                    <Presentation className="h-10 w-10 text-purple-400" aria-hidden />
+                    <Presentation className="h-10 w-10 text-brand-400" aria-hidden />
                     <h2>{deckId ? 'Opening your deck…' : 'Just talk, or bring your slides'}</h2>
                     <p className="hint max-w-sm">With a deck you also get time, pace and advice for every slide.</p>
                     <Link to="/decks" className="btn">
@@ -209,7 +209,7 @@ function Presenter({ deck, target, take, onStop }: {
 
   // Covers the sidebar too: one stray click there would lose the take.
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-app">
+    <div className="cover fixed inset-0 z-40 flex flex-col overflow-y-auto">
       <header className="sticky top-0 z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-white/10 bg-neutral-950 px-4 py-3 sm:px-6">
         <span className="chip bg-rose-500/15 text-rose-300">
           <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" aria-hidden /> Recording
@@ -225,7 +225,7 @@ function Presenter({ deck, target, take, onStop }: {
           </p>
         )}
         <div className="hidden h-2 min-w-[120px] flex-1 overflow-hidden rounded-full bg-white/10 sm:block" aria-hidden>
-          <div className={`h-full rounded-full ${late ? 'bg-rose-500' : 'bg-purple-500'}`} style={{ width: `${Math.min(100, (elapsed / target) * 100)}%` }} />
+          <div className={`h-full rounded-full ${late ? 'bg-rose-500' : 'bg-brand-500'}`} style={{ width: `${Math.min(100, (elapsed / target) * 100)}%` }} />
         </div>
         <p className={`ml-auto text-xl font-bold tabular-nums ${late ? 'text-rose-300' : ''}`} data-testid="total-timer">
           {clock(elapsed)} <span className="text-sm font-medium text-neutral-400">of {clock(target)}</span>
@@ -292,7 +292,7 @@ function Level() {
   return (
     <div className="flex h-24 items-center gap-2" aria-hidden>
       {[0.45, 0.75, 1, 0.6, 0.9, 0.5, 0.35].map((k, i) => (
-        <span key={i} className="w-2.5 rounded-full bg-purple-500 transition-[height] duration-100" style={{ height: `${10 + level * k * 86}px` }} />
+        <span key={i} className="w-2.5 rounded-full bg-brand-500 transition-[height] duration-100" style={{ height: `${10 + level * k * 86}px` }} />
       ))}
     </div>
   );

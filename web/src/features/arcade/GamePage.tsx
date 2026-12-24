@@ -91,7 +91,7 @@ export function GamePage() {
             </div>
             <div>
               <dt className="text-xs text-neutral-400">Score</dt>
-              <dd className="text-3xl font-extrabold tabular-nums text-purple-300" data-testid="game-score">{Math.round(g.score)}</dd>
+              <dd className="text-3xl font-extrabold tabular-nums text-brand-300" data-testid="game-score">{Math.round(g.score)}</dd>
             </div>
           </dl>
         )}
@@ -104,7 +104,7 @@ export function GamePage() {
         <div className="min-h-0 flex-1">
           {phase === 'playing' && g && <GameVisual id={info.id} game={g} />}
           {phase === 'countdown' && (
-            <p className="flex h-full items-center justify-center text-[9rem] font-extrabold leading-none text-purple-300" aria-live="assertive">
+            <p className="flex h-full items-center justify-center text-[9rem] font-extrabold leading-none text-brand-300" aria-live="assertive">
               {count}
             </p>
           )}
