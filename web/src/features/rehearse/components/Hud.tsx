@@ -4,8 +4,7 @@ import { useSensors } from '@/stores/sensors';
 
 type Tone = 'good' | 'warn' | 'bad' | 'none';
 const TEXT = { good: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-rose-300', none: 'text-neutral-400' };
-const RING = { good: 'border-emerald-500/40', warn: 'border-amber-500/50', bad: 'border-rose-500/60', none: 'border-white/10' };
-const FILL = { good: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-rose-500', none: 'bg-purple-500' };
+const FILL = { good: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-rose-500', none: 'bg-brand-500' };
 
 function Card({ icon: Icon, label, value, tip, tone, level, testId, className = '', children }: {
   icon: React.ElementType;
@@ -20,7 +19,7 @@ function Card({ icon: Icon, label, value, tip, tone, level, testId, className = 
   children?: React.ReactNode;
 }) {
   return (
-    <div className={`flex min-h-[128px] flex-col rounded-2xl border bg-panel p-3.5 transition-colors ${RING[tone]} ${className}`} data-testid={testId}>
+    <div className={`flex min-h-[128px] flex-col p-4 shadow-[0_0_0_1px_rgb(var(--c-white)/0.1)] ${className}`} data-testid={testId}>
       <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-400">
         <Icon className="h-4 w-4" aria-hidden /> {label}
       </p>
@@ -43,7 +42,7 @@ function PitchLine({ values }: { values: number[] }) {
   const hi = Math.max(...voiced, lo + 1);
   const pts = values.flatMap((v, i) => (v > 0 ? [`${(i / (values.length - 1)) * 100},${22 - ((v - lo) / (hi - lo)) * 20}`] : [])).join(' ');
   return (
-    <svg viewBox="0 0 100 24" className="mt-1 h-6 w-full text-purple-400" preserveAspectRatio="none" aria-hidden>
+    <svg viewBox="0 0 100 24" className="mt-1 h-6 w-full text-brand-400" preserveAspectRatio="none" aria-hidden>
       <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
   );
@@ -62,7 +61,7 @@ export function Hud({ compact }: { compact?: boolean }) {
 
   const level = voice ? (voice.levelDb + 60) / 50 : 0;
   return (
-    <div className={`grid grid-cols-2 gap-3 ${compact ? '' : 'sm:grid-cols-3'}`} aria-live="off">
+    <div className={`grid grid-cols-2 gap-px overflow-hidden card !p-0 ${compact ? '' : 'sm:grid-cols-3'}`} aria-live="off">
       <Card icon={AudioLines} label="Vocal variety" testId="hud-voice" className={compact ? 'col-span-2' : 'col-span-2 sm:col-span-1'} {...variety}>
         <PitchLine values={voice?.pitchTrail ?? []} />
       </Card>

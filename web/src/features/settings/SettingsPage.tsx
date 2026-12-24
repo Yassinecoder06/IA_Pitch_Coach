@@ -46,7 +46,7 @@ export function SettingsPage() {
               key={id}
               to={`/settings/${id}`}
               aria-current={id === current.id ? 'page' : undefined}
-              className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium ${id === current.id ? 'bg-purple-600/20 text-purple-200' : 'text-neutral-400 hover:bg-white/5 hover:text-white'}`}
+              className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium ${id === current.id ? 'bg-brand-500/20 text-brand-200' : 'text-neutral-400 hover:bg-white/5 hover:text-white'}`}
             >
               <Icon className="h-5 w-5" aria-hidden /> {label}
             </NavLink>

@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeftRight, CheckCircle2, Info, Loader2, OctagonAlert, Play, Printer, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, Info, Loader2, OctagonAlert, Play, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { CopyText } from '@/components/CopyText';
 import { PageHeader } from '@/components/PageHeader';
 import { RadarChart, ScoreBars, ScoreRing, TimelineChart, type TimelinePanel } from '@/components/ui/charts';
@@ -38,7 +38,7 @@ export function ReportPage() {
     <div className="flex min-h-full items-center justify-center p-4">
       {r.status === 'processing' ? (
         <div className="text-center" role="status">
-          <Loader2 className="mx-auto h-10 w-10 animate-spin text-purple-400" />
+          <Loader2 className="mx-auto h-10 w-10 animate-spin text-brand-400" />
           <h1 className="mt-4">Analysing your rehearsal</h1>
           <p className="hint mt-1">{STEPS[r.progress ?? ''] ?? 'Waiting for its turn.'} You can leave this page, the take is saved.</p>
         </div>
@@ -284,11 +284,9 @@ function Note({ cue, onPlay }: { cue: Cue; onPlay?: (t: number) => void }) {
 
 function AskCoach({ title }: { title: string }) {
   return (
-    <section className="card no-print space-y-4 border-purple-500/40" data-testid="ask-coach">
+    <section className="card no-print space-y-4 border-brand-500/40" data-testid="ask-coach">
       <div>
-        <h2 className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-purple-300" aria-hidden /> Get coached on this take
-        </h2>
+        <h2>Get coached on this take</h2>
         <p className="hint mt-1">
           Say one of these in Claude, ChatGPT or Gemini, typed or by voice. The advice is saved here by itself.{' '}
           <Link to="/settings/apps" className="link">Connect an app</Link>
@@ -309,11 +307,11 @@ function Coaching({ r, f, onPlay }: { r: Rehearsal; f: Feedback; onPlay?: (t: nu
       {f.priorities.length > 0 && (
         <section>
           <h2 className="mb-3">Fix these first</h2>
-          <ol className="grid gap-4 lg:grid-cols-3">
+          <ol className="card divide-y divide-white/10 !py-1">
             {f.priorities.map((p, i) => (
-              <li key={i} className="card keep-together space-y-2">
+              <li key={i} className="keep-together space-y-2 py-4">
                 <h3 className="flex items-start gap-2.5 font-semibold leading-snug">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-600/25 text-xs font-bold text-purple-300">{i + 1}</span>
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/25 text-xs font-bold text-brand-300">{i + 1}</span>
                   {p.title}
                 </h3>
                 <p className="text-sm leading-relaxed text-neutral-300">{p.detail}</p>
@@ -353,7 +351,7 @@ function Coaching({ r, f, onPlay }: { r: Rehearsal; f: Feedback; onPlay?: (t: nu
             <section className="card keep-together">
               <h2 className="mb-2">Say it like this</h2>
               <p className="text-sm text-neutral-500 line-through">{f.rewrite.original}</p>
-              <p className="mt-2 text-lg font-medium leading-relaxed text-purple-200">{f.rewrite.improved}</p>
+              <p className="spoken mt-2 text-lg text-brand-200">{f.rewrite.improved}</p>
             </section>
           )}
           {f.strengths.length > 0 && (
@@ -401,7 +399,7 @@ function Slides({ r, slides, onPlay }: { r: Rehearsal; slides: Awaited<ReturnTyp
                   {st.fillers > 0 && <span className="chip bg-amber-500/15 text-amber-300">{st.fillers === 1 ? '1 filler' : `${st.fillers} fillers`}</span>}
                 </p>
                 {advice && <p className="text-sm text-neutral-300">{advice.feedback}</p>}
-                {advice?.suggested_line && <p className="text-sm font-medium text-purple-200">Try: “{advice.suggested_line}”</p>}
+                {advice?.suggested_line && <p className="spoken text-brand-200">Try: “{advice.suggested_line}”</p>}
                 {onPlay && (
                   <button className="link flex min-h-[32px] items-center gap-1 text-sm" onClick={() => onPlay(seg.start)}>
                     <Play className="h-3.5 w-3.5" aria-hidden /> Play this slide

@@ -37,7 +37,7 @@ export function HistoryPage() {
   if (!takes.length && !deckId) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-4 p-6 text-center">
-        <History className="h-12 w-12 text-purple-400" aria-hidden />
+        <History className="h-12 w-12 text-brand-400" aria-hidden />
         <h1>No takes yet</h1>
         <p className="hint max-w-sm">Every pitch you record lands here, with its score, so you can watch yourself improve.</p>
         <Link to="/rehearse" className="btn btn-primary">
@@ -106,7 +106,7 @@ export function HistoryPage() {
         </div>
         <ul className="divide-y divide-white/10" data-testid="takes">
           {takes.map(r => (
-            <li key={r.id} className={`flex items-center gap-4 px-4 py-3 sm:px-5 ${picked.includes(r.id) ? 'bg-purple-600/10' : 'hover:bg-white/[0.03]'}`}>
+            <li key={r.id} className={`flex items-center gap-4 px-4 py-3 sm:px-5 ${picked.includes(r.id) ? 'bg-brand-500/10' : 'hover:bg-white/[0.03]'}`}>
               <input type="checkbox" className="!h-5 !w-5" checked={picked.includes(r.id)} disabled={r.status !== 'done'} onChange={() => toggle(r.id)} aria-label={`Compare ${r.title}`} />
               <Link to={`/report/${r.id}`} className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 font-semibold">

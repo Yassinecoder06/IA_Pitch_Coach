@@ -10,9 +10,9 @@ const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-
 function readChoice(): ThemeChoice {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return v === 'light' || v === 'dark' || v === 'system' ? v : 'dark';
+    return v === 'light' || v === 'dark' || v === 'system' ? v : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 
@@ -20,6 +20,13 @@ const resolve = (choice: ThemeChoice): 'dark' | 'light' => (choice === 'system' 
 
 function apply(choice: ThemeChoice) {
   document.documentElement.dataset.theme = resolve(choice);
+}
+
+/** Cross-fade the whole screen as one picture (timing in index.css). Instant where that is unsupported or unwanted. */
+function fade(change: () => void) {
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
+  // A second switch during the fade skips the first one, which rejects `ready`; the change itself still happens.
+  document.startViewTransition(change).ready.catch(() => {});
 }
 
 interface ThemeState {
@@ -35,14 +42,16 @@ export const useTheme = create<ThemeState>(set => ({
     } catch {
       // Private mode or blocked storage: the choice still applies for this visit.
     }
-    apply(choice);
-    set({ choice });
+    fade(() => {
+      apply(choice);
+      set({ choice });
+    });
   },
 }));
 
 apply(useTheme.getState().choice);
 media?.addEventListener('change', () => {
-  if (useTheme.getState().choice === 'system') apply('system');
+  if (useTheme.getState().choice === 'system') fade(() => apply('system'));
 });
 
 const subscribe = (changed: () => void) => {

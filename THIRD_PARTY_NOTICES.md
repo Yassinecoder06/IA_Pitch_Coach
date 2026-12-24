@@ -30,10 +30,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## Plus Jakarta Sans
+## Schibsted Grotesk and Literata
 
-The interface is set in [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans), copyright 2020 The Plus Jakarta Sans
-Project Authors, under the [SIL Open Font License 1.1](https://openfontlicense.org). It is bundled through `@fontsource-variable/plus-jakarta-sans`.
+The interface is set in [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) and the speaker's words in
+[Literata](https://github.com/googlefonts/literata), both under the [SIL Open Font License 1.1](https://openfontlicense.org).
+They are bundled through `@fontsource-variable/schibsted-grotesk` and `@fontsource-variable/literata`.
 
 ## Other projects consulted
 

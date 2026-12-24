@@ -46,7 +46,7 @@ export function HotSeatPage() {
                       <span className="block truncate text-sm font-semibold">{s.title}</span>
                       <span className="block text-xs text-neutral-400">{dayAndTime(s.created_at)}, {count(s.questions, 'question')}, {s.seconds} s each</span>
                     </span>
-                    <span className={`chip ${s.rounds ? '' : 'bg-purple-600/25 text-purple-200'}`}>{s.rounds ? count(s.rounds, 'round') : 'Ready to answer'}</span>
+                    <span className={`chip ${s.rounds ? '' : 'bg-brand-500/25 text-brand-200'}`}>{s.rounds ? count(s.rounds, 'round') : 'Ready to answer'}</span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden />
                   </Link>
                 </li>
@@ -97,7 +97,7 @@ function Setup({ takes, seats }: { takes: { id: string; title: string; created_a
           <p className="label">Say this in Claude, ChatGPT or Gemini</p>
           <CopyText label="ask for a hot seat" text={`Prepare an investor hot seat in Pitch Coach for my take “${title}” (id ${take}): ${count(Number(questions), 'question')}, ${seconds} seconds each.`} />
           <p className="hint flex items-center gap-2" role="status">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-purple-400" aria-hidden /> Leave this page open. It opens the questions when they are ready.
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-400" aria-hidden /> Leave this page open. It opens the questions when they are ready.
           </p>
         </div>
       ) : (
@@ -112,7 +112,7 @@ function Setup({ takes, seats }: { takes: { id: string; title: string; created_a
 function Missing({ title, text, to, action, icon: Icon }: { title: string; text: string; to: string; action: string; icon: typeof Mic }) {
   return (
     <section className="card flex min-h-[260px] flex-col items-center justify-center gap-3 text-center">
-      <Flame className="h-10 w-10 text-purple-400" aria-hidden />
+      <Flame className="h-10 w-10 text-brand-400" aria-hidden />
       <h2>{title}</h2>
       <p className="hint max-w-sm">{text}</p>
       <Link to={to} className="btn btn-primary">

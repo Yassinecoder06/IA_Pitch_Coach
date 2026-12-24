@@ -38,7 +38,7 @@ export function PracticePage() {
       </PageHeader>
       {error && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</p>}
       {summary && (
-        <div className="card flex flex-wrap items-center justify-between gap-4 border-purple-500/40" data-testid="practice-summary">
+        <div className="card flex flex-wrap items-center justify-between gap-4 border-brand-500/40" data-testid="practice-summary">
           <p>
             You practised for <strong>{clock(summary.seconds)}</strong>
 {' '}

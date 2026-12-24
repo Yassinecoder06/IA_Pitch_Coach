@@ -24,7 +24,7 @@ export function Sending({ audio, title, error, onRetry }: { audio: Blob; title: 
     <div className="flex min-h-full items-center justify-center p-4">
       {!error ? (
         <div className="text-center" role="status">
-          <Loader2 className="mx-auto h-10 w-10 animate-spin text-purple-400" />
+          <Loader2 className="mx-auto h-10 w-10 animate-spin text-brand-400" />
           <h1 className="mt-4">Sending your recording</h1>
           <p className="hint mt-1">Keep this page open. It takes a few seconds.</p>
         </div>

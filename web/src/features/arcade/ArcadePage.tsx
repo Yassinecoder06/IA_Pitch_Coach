@@ -39,17 +39,15 @@ export function ArcadePage() {
           const best = Math.max(0, ...Object.values(data?.games.find(x => x.id === g.id)?.bests ?? {}).map(Number));
           return (
             <li key={g.id}>
-              <Link to={`/arcade/${g.id}`} className={`card lift flex h-full gap-4 hover:border-purple-500/60 ${why ? 'border-purple-500/40' : ''}`}>
-                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-purple-600/20 text-purple-300">
-                  <Icon className="h-7 w-7" aria-hidden />
-                </span>
+              <Link to={`/arcade/${g.id}`} className={`card lift flex h-full gap-4 hover:border-brand-500/60 ${why ? 'border-brand-500/40' : ''}`}>
+                <Icon className="mt-0.5 h-7 w-7 shrink-0 text-brand-300" aria-hidden />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="text-lg font-bold leading-tight">{g.title}</span>
-                  <span className="text-sm font-medium text-purple-300">{g.skill}</span>
+                  <span className="text-sm font-medium text-brand-300">{g.skill}</span>
                   <span className="text-sm leading-relaxed text-neutral-300">{g.how}</span>
                   {why && <span className="text-sm text-amber-300">Pick this today: {why}.</span>}
                   <span className="mt-auto flex flex-wrap items-center gap-2 pt-3">
-                    <span className="chip bg-purple-600 text-[#fff]">
+                    <span className="chip bg-brand-600 text-on-brand">
                       <Play className="h-3 w-3" aria-hidden /> Play
                     </span>
                     {best > 0 && (

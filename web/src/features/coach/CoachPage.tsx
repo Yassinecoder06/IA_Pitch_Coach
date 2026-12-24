@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, FileText, Flame, Loader2, Mic, Plug, Plus, Search, Sparkles } from 'lucide-react';
+import { CheckCircle2, FileText, Flame, Loader2, Mic, Plug, Plus, Search } from 'lucide-react';
 import { CopyText } from '@/components/CopyText';
 import { useRehearsal } from '@/features/report/useRehearsal';
 import { Transcript } from '@/features/report/Transcript';
@@ -30,7 +30,7 @@ export function CoachPage() {
           {error ? <p className="p-6" role="alert">{errorText(error)}</p> : r && <Conversation key={r.id} r={r} />}
         </section>
         {r?.analysis && (
-          <aside className="relative border-t border-white/10 bg-panel/50 xl:overflow-y-auto xl:border-l xl:border-t-0" aria-label="Insights">
+          <aside className="relative border-t border-white/10 side xl:overflow-y-auto xl:border-l xl:border-t-0" aria-label="Insights">
             <Insights r={r} />
           </aside>
         )}
@@ -43,7 +43,7 @@ function TakeList({ takes, selected, onSelect }: { takes: RehearsalSummary[]; se
   const [q, setQ] = useState('');
   const shown = takes.filter(t => t.title.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <aside className="flex flex-col gap-3 border-b border-white/10 bg-panel/50 p-4 lg:min-h-0 lg:border-b-0 lg:border-r" aria-label="Your takes">
+    <aside className="flex flex-col gap-3 border-b border-white/10 side p-4 lg:min-h-0 lg:border-b-0 lg:border-r" aria-label="Your takes">
       <Link to="/rehearse" className="btn btn-primary">
         <Plus className="h-4 w-4" /> New take
       </Link>
@@ -65,7 +65,7 @@ function TakeList({ takes, selected, onSelect }: { takes: RehearsalSummary[]; se
             <button
               onClick={() => onSelect(t.id)}
               aria-current={t.id === selected}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${t.id === selected ? 'bg-purple-600/20' : 'hover:bg-white/5'}`}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${t.id === selected ? 'bg-brand-500/20' : 'hover:bg-white/5'}`}
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{t.title}</span>
@@ -105,7 +105,7 @@ function Conversation({ r }: { r: Rehearsal }) {
 
       {!r.analysis ? (
         <div className="card flex items-center gap-3" role="status">
-          {r.status === 'processing' && <Loader2 className="h-5 w-5 animate-spin text-purple-400" />}
+          {r.status === 'processing' && <Loader2 className="h-5 w-5 animate-spin text-brand-400" />}
           {r.status === 'processing' ? 'Analysing this take. It takes a few seconds.' : (r.error ?? 'This take was not analysed.')}
           {r.status === 'failed' && (
             <Link className="link" to={`/report/${r.id}`}>
@@ -117,7 +117,7 @@ function Conversation({ r }: { r: Rehearsal }) {
         <>
           <div className="self-end sm:max-w-[88%]">
             <p className="mb-1.5 text-right text-xs font-medium text-neutral-400">You pitched</p>
-            <div className="rounded-2xl rounded-tr-md border border-purple-500/30 bg-purple-600/15 px-4 py-3">
+            <div className="rounded-2xl rounded-tr-md border border-brand-500/30 bg-brand-500/15 px-4 py-3">
               <Transcript r={r} clamp />
             </div>
           </div>
@@ -131,9 +131,7 @@ function Conversation({ r }: { r: Rehearsal }) {
 function Reply({ r, f }: { r: Rehearsal; f: Feedback }) {
   return (
     <div className="sm:max-w-[94%]" data-testid="coach-reply">
-      <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-purple-300">
-        <Sparkles className="h-3.5 w-3.5" aria-hidden /> {f.source ?? 'Your coach'}
-      </p>
+      <p className="mb-1.5 text-xs font-medium text-brand-300">{f.source ?? 'Your coach'}</p>
       <div className="card space-y-5 rounded-tl-md">
         <p className="leading-relaxed">{f.summary}</p>
         {f.priorities.length > 0 && (
@@ -142,7 +140,7 @@ function Reply({ r, f }: { r: Rehearsal; f: Feedback }) {
             <ol className="space-y-2">
               {f.priorities.map((p, i) => (
                 <li key={i} className="well flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-600/25 text-xs font-bold text-purple-300">{i + 1}</span>
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/25 text-xs font-bold text-brand-300">{i + 1}</span>
                   <div>
                     <p className="font-semibold">{p.title}</p>
                     <p className="mt-0.5 text-sm text-neutral-300">{p.detail}</p>
@@ -156,7 +154,7 @@ function Reply({ r, f }: { r: Rehearsal; f: Feedback }) {
           <div>
             <h2 className="mb-2">Say it like this</h2>
             <p className="text-sm text-neutral-500 line-through">{f.rewrite.original}</p>
-            <p className="mt-1.5 font-medium leading-relaxed text-purple-200">{f.rewrite.improved}</p>
+            <p className="spoken mt-1.5 text-brand-200">{f.rewrite.improved}</p>
           </div>
         )}
         {f.strengths.length > 0 && (
@@ -184,19 +182,14 @@ function NotCoached({ r }: { r: Rehearsal }) {
   const connected = !!data?.apps.length;
   const names = useMemo(() => [...new Set(data?.apps.map(a => a.app))].join(' or '), [data]);
   return (
-    <div className="card space-y-4 border-purple-500/40 sm:max-w-[94%]" data-testid="ask-coach">
-      <div className="flex gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-600/20 text-purple-300">
-          <Sparkles className="h-5 w-5" aria-hidden />
-        </span>
-        <div>
-          <h2>{connected ? 'Ask your coach about this take' : 'Connect a coach first'}</h2>
-          <p className="hint mt-0.5">
-            {connected
-              ? `Say this in ${names}, typed or by voice. The answer is saved here by itself.`
-              : 'Claude, ChatGPT or Gemini reads this take, coaches you and saves its advice here.'}
-          </p>
-        </div>
+    <div className="card space-y-4 border-brand-500/40 sm:max-w-[94%]" data-testid="ask-coach">
+      <div>
+        <h2>{connected ? 'Ask your coach about this take' : 'Connect a coach first'}</h2>
+        <p className="hint mt-0.5">
+          {connected
+            ? `Say this in ${names}, typed or by voice. The answer is saved here by itself.`
+            : 'Claude, ChatGPT or Gemini reads this take, coaches you and saves its advice here.'}
+        </p>
       </div>
       {data && !connected && (
         <Link to="/settings/apps" className="btn btn-primary">
@@ -210,23 +203,20 @@ function NotCoached({ r }: { r: Rehearsal }) {
 
 function FirstVisit() {
   const steps = [
-    { icon: Plug, title: 'Connect your coach', text: 'Claude, ChatGPT or Gemini reads your takes and coaches you.', to: '/settings/apps', action: 'Connect an app' },
-    { icon: Mic, title: 'Record a take', text: 'With your slides or without. One rough minute is enough.', to: '/rehearse', action: 'Start rehearsing' },
-    { icon: Sparkles, title: 'Get your feedback', text: 'Fillers, pace, pauses and tone at once, then advice from your coach.', to: '/practice', action: 'Try the live readings' },
+    { title: 'Connect your coach', text: 'Claude, ChatGPT or Gemini reads your takes and coaches you.', to: '/settings/apps', action: 'Connect an app' },
+    { title: 'Record a take', text: 'With your slides or without. One rough minute is enough.', to: '/rehearse', action: 'Start rehearsing' },
+    { title: 'Get your feedback', text: 'Fillers, pace, pauses and tone at once, then advice from your coach.', to: '/practice', action: 'Try the live readings' },
   ];
   return (
-    <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center gap-8 p-4 py-10 sm:p-8">
+    <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center gap-8 p-4 py-10 sm:p-8">
       <header className="text-center">
         <img src="/icon.svg" alt="" className="mx-auto mb-5 h-16 w-16" />
         <h1 className="!text-3xl">What pitch would you like to practice?</h1>
         <p className="mx-auto mt-2 max-w-lg text-neutral-400">Record it, see exactly how it sounded, and let your AI coach tell you what to fix.</p>
       </header>
-      <ol className="grid gap-4 md:grid-cols-3">
-        {steps.map(({ icon: Icon, ...s }, i) => (
-          <li key={s.to} className="card flex flex-col gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-600/20 text-purple-300">
-              <Icon className="h-5 w-5" aria-hidden />
-            </span>
+      <ol className="card divide-y divide-white/10 !py-1">
+        {steps.map((s, i) => (
+          <li key={s.to} className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:gap-6">
             <div className="flex-1">
               <h2>
                 {i + 1}. {s.title}
