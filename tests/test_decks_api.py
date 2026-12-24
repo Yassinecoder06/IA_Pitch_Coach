@@ -87,3 +87,11 @@ def test_convert_pptx_with_libreoffice(signed_in):
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     # Not a PPTX
     assert c.post("/api/decks/convert-pptx", files={"file": ("x.pptx", b"hello", "application/octet-stream")}).status_code == 415
+
+
+def test_a_deck_with_an_arabic_title_can_be_exported(signed_in):
+    c = signed_in
+    deck = c.post("/api/decks", json={"title": "عرض المشروع", "slides": [{"title": "Hook"}]}).json()
+    res = c.get(f"/api/decks/{deck['id']}/export.pptx")
+    assert res.status_code == 200
+    assert "filename*=UTF-8''%D8%B9" in res.headers["content-disposition"]
