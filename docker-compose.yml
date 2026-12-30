@@ -77,29 +77,9 @@ services:
     networks:
       - coach-net
 
-  # Your own Whisper server is on a Tailscale network this computer is not in? This joins that network for the app only:
-  # docker compose --profile own-whisper up -d, open the link in its log once, and set STT_OWN_PROXY=http://whisper-net:1055
-  whisper-net:
-    image: tailscale/tailscale:stable
-    container_name: pitch-coach-whisper-net
-    profiles: ["own-whisper"]
-    hostname: pitch-coach
-    environment:
-      - TS_USERSPACE=true
-      - TS_STATE_DIR=/var/lib/tailscale
-      - TS_AUTH_ONCE=true
-      - TS_OUTBOUND_HTTP_PROXY_LISTEN=:1055
-      - TS_EXTRA_ARGS=--shields-up  # nothing on that network can connect to this container
-    volumes:
-      - whisper-net:/var/lib/tailscale
-    restart: unless-stopped
-    networks:
-      - coach-net
-
 volumes:
   postgres-data:
   app-data:
-  whisper-net:
 
 networks:
   coach-net:
