@@ -53,7 +53,7 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(6 * 3600)
 
     task = asyncio.create_task(housekeeping())
-    if not settings.stt_api_key:
+    if not settings.stt_api_key and not settings.stt_own_base_url:
         logger.warning("STT_API_KEY is not set: takes will be saved but cannot be transcribed.")
     if not settings.secure_cookies:
         logger.warning(f"PUBLIC_URL is {settings.public_url}: chat apps can only connect to an https address.")

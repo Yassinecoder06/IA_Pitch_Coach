@@ -5,6 +5,7 @@ import sys
 os.environ["SECRET_KEY"] = "test-only-secret-key"
 os.environ["STT_API_KEY"] = "test-key"
 os.environ["STT_BASE_URL"] = "http://stt.invalid"
+os.environ["STT_OWN_BASE_URL"] = ""
 os.environ["PUBLIC_URL"] = "http://localhost:8000"
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

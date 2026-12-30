@@ -96,3 +96,45 @@ def test_long_takes_are_cut_in_pauses():
     assert [round(start) for start, _ in chunks] == [0, 21, 42] and all(len(s) / SR <= 28 for _, s in chunks)
     nonstop = split_at_pauses(voiced(70))
     assert sum(len(s) for _, s in nonstop) == 70 * SR and all(len(s) / SR <= 28 for _, s in nonstop)
+
+
+@pytest.fixture
+def own_server(monkeypatch):
+    """Your own server first, then the service. Records which host got each request; `down` hosts do not answer."""
+    state = {"hosts": [], "models": [], "down": set(), "status": {}}
+
+    def handler(request):
+        host = request.url.host
+        state["hosts"].append(host)
+        state["models"].append(re.search(rb'name="model"\r\n\r\n(.*?)\r\n', request.content).group(1).decode())
+        if host in state["down"]:
+            raise httpx.ConnectError("off")
+        return httpx.Response(state["status"].get(host, 200), json=reply(f"{host}.", [(host, 0.1, 0.5)]))
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(mod.httpx, "AsyncClient", lambda **kw: real(**kw, transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(mod.settings, "stt_own_base_url", "http://own/v1")
+    monkeypatch.setattr(mod.settings, "stt_own_api_key", "own-key")
+
+    async def no_wait(_):
+        return None
+    monkeypatch.setattr(mod.asyncio, "sleep", no_wait)
+    return state
+
+
+def test_own_server_goes_first(own_server):
+    assert [w["w"] for w in run(mod.transcribe(voiced(1), "en")).words] == ["own."]
+    assert own_server["hosts"] == ["own"] and own_server["models"] == ["whisper-large-v3"]
+
+
+@pytest.mark.parametrize("problem", [{"down": {"own"}}, {"status": {"own": 401}}, {"status": {"own": 500}}])
+def test_the_service_takes_over_when_the_own_server_fails(own_server, problem):
+    own_server.update(problem)
+    assert [w["w"] for w in run(mod.transcribe(voiced(1), "en")).words] == ["stt.invalid."]
+    assert own_server["hosts"].count("own") <= mod.OWN_ATTEMPTS and own_server["hosts"][-1] == "stt.invalid"
+
+
+def test_both_failing_is_reported(own_server):
+    own_server["down"] = {"own", "stt.invalid"}
+    with pytest.raises(mod.TranscriptionError, match="could not be reached"):
+        run(mod.transcribe(voiced(1), "en"))

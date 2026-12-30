@@ -41,7 +41,12 @@ class Settings(BaseSettings):
     # Speech to text: Groq, or any service with OpenAI's /audio/transcriptions endpoint
     stt_base_url: str = Field(default="https://api.groq.com/openai/v1", alias="STT_BASE_URL")
     stt_api_key: Optional[str] = Field(default=None, validation_alias=AliasChoices("STT_API_KEY", "GROQ_API_KEY"))
-    stt_model: str = Field(default="whisper-large-v3-turbo", alias="STT_MODEL")
+    stt_model: str = Field(default="whisper-large-v3", alias="STT_MODEL")
+    # Optional: your own Whisper server, tried first. The service above is then the backup
+    stt_own_base_url: Optional[str] = Field(default=None, alias="STT_OWN_BASE_URL")
+    stt_own_api_key: Optional[str] = Field(default=None, alias="STT_OWN_API_KEY")
+    stt_own_model: str = Field(default="whisper-large-v3", alias="STT_OWN_MODEL")
+    stt_own_proxy: Optional[str] = Field(default=None, alias="STT_OWN_PROXY")
 
     # Longer recordings are cut here: transcription is billed by the minute. The longest target length on the site is 60 too
     max_take_minutes: int = Field(default=60, alias="MAX_TAKE_MINUTES")

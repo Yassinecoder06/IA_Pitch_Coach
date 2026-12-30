@@ -147,7 +147,8 @@ uvicorn backend.main:app --port 8000
 | Variable | Default | |
 |---|---|---|
 | `STT_API_KEY` (or `GROQ_API_KEY`) | | transcription key |
-| `STT_BASE_URL`, `STT_MODEL` | Groq, `whisper-large-v3-turbo` | another service or model |
+| `STT_BASE_URL`, `STT_MODEL` | Groq, `whisper-large-v3` | another service or model |
+| `STT_OWN_BASE_URL`, `STT_OWN_API_KEY`, `STT_OWN_MODEL`, `STT_OWN_PROXY` | | your own Whisper server, tried first; the service above becomes the backup |
 | `PUBLIC_URL` | `http://localhost:8000` | the address people open; https turns on secure cookies |
 | `CLOUDFLARE_TUNNEL_TOKEN` | | for `docker compose --profile tunnel` |
 | `MAX_TAKE_MINUTES` | 60 | longer recordings are cut here |
